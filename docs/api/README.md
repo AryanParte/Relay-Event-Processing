@@ -1,4 +1,4 @@
-# Relay intake API
+# Relay API guide
 
 The intake API accepts an order event and durably records its destination requests. A new submission returns `202` after the event and **both** delivery intents commit in PostgreSQL. Compose runs a leased dispatcher with persistent bounded retries after acceptance. A receipt confirms durable intent; inspect it to see receiver delivery outcomes.
 
@@ -52,7 +52,7 @@ curl -sS http://localhost:8080/api/v1/events/EVENT_UUID
 curl -sS http://localhost:8080/api/v1/deliveries/DELIVERY_UUID
 ```
 
-Replace the placeholders with returned IDs. Listing defaults to `limit=20` and `offset=0`; the accepted ranges are `1..100` and `0..10000`. It returns an `items` array plus the requested `limit` and `offset`, without a total count. An event detail response uses the same receipt shape as submission, with `duplicate: false` because it is a read. Processing status reflects the current deliveries. Delivery detail exposes its stable `idempotencyKey`, version metadata, and immutable `preparedRequest`: method, relative path, content type, headers, and JSON body. Destination addresses and credentials are runtime configuration, not part of the prepared request.
+Replace the placeholders with returned IDs. Listing defaults to `limit=20` and `offset=0`; the accepted ranges are `1..100` and `0..10000`. It returns an `items` array plus the requested `limit`, `offset` and `hasMore`, without a total count. An event detail response uses the same receipt shape as submission, with `duplicate: false` because it is a read. Processing status reflects the current deliveries. Delivery detail exposes its stable `idempotencyKey`, version metadata, and immutable `preparedRequest`: method, relative path, content type, headers, and JSON body. Destination addresses and credentials are runtime configuration, not part of the prepared request.
 
 ## Input contract
 
@@ -76,7 +76,7 @@ An existing identity is checked before current event-schema validation and route
 
 For concurrent identical submissions, the database uniqueness constraint arbitrates acceptance: one request creates the event, and the others resolve to its receipt. The transaction contains the event and all destination intents, so failed preparation or a failed transaction cannot leave a partially accepted fan-out.
 
-If the client loses its response or receives `503`, retry with the **same source, ID, and content**. A database failure can leave the client uncertain whether commit succeeded. The retry either creates the event or retrieves the committed receipt. Generating a new ID for that retry can create a second event. Intake deduplication is separate from receiver idempotency, which phase 3 implements in the simulated receivers. No exactly-once delivery or side-effect guarantee is made.
+If the client loses its response or receives `503`, retry with the **same source, ID, and content**. A database failure can leave the client uncertain whether commit succeeded. The retry either creates the event or retrieves the committed receipt. Generating a new ID for that retry can create a second event. Intake deduplication is separate from receiver idempotency, implemented by the simulated receivers. No exactly-once delivery or side-effect guarantee is made.
 
 ## Errors
 
@@ -106,29 +106,25 @@ The example illustrates the shape; read the actual returned `code`, message, and
 
 The local MVP does not provide authentication or tenancy isolation. Run it using the documented loopback-bound deployment; these inspection endpoints expose event and prepared-request data.
 
-## Phase 3 additions (supersede phase 2 status descriptions above)
-
-Compose now runs one-attempt delivery. Delivery detail adds nullable `lastOutcome` and `lastHttpStatus`. Status can advance to IN_FLIGHT, DELIVERED or DEAD_LETTER; event aggregates are PENDING, PROCESSING, DELIVERED or FAILED. A duplicate preserves identities and request snapshots but returns current processing status. Retries/replay and crash reclamation remain later work. See the [adapter/receiver guide](../adapters/README.md).
+## Order webhook
 
 `POST /webhooks/orders` accepts the order data object directly (`orderId`, `customerId`, `items`), with `Content-Type: application/json` and stable `X-Order-Event-Id`. Relay supplies source `urn:relay:webhooks:orders`, the supported event type/schema and no changing timestamp. The same intake path handles validation, duplicates and transaction boundaries. The request body limit is 256 KiB. HTTP statuses and receipts match canonical intake; missing/invalid IDs return 400. The producer must reuse the ID on retransmission.
 
-## Phase 4 ownership and history
+## Delivery state and recovery
 
-Dispatch now reserves durable attempts under a token and lease. Expired ownership is recovered using the same request/key; UNKNOWN attempts remain inspectable. `GET /api/v1/deliveries/{id}/history` exposes ownership metadata, attempts and transitions (100 entries each). See [ownership and crash recovery](../reliability/ownership.md). The phase 3 one-attempt failure policy remains for observed HTTP errors; general retry scheduling and replay are not implemented yet.
+Compose enables leased dispatch with bounded retries. Delivery states are `PENDING`, `IN_FLIGHT`, `RETRY_WAIT`, `DELIVERED` and `DEAD_LETTER`. Event aggregates are `PENDING`, `PROCESSING`, `DELIVERED` or `FAILED` (at least one dead letter). A duplicate intake preserves original identities/snapshots but returns current processing status. Delivery detail includes nullable `lastOutcome` and `lastHttpStatus`.
 
-## Phase 5 retries and destination state
+Dispatch reserves durable attempts under a token and lease. Expired ownership becomes an inspectable unknown outcome and recovers with the original request/key. Transient failures use persisted full-jitter schedules and supported Retry-After delays within budgets/deadlines. Permanent or exhausted work becomes dead letter. `GET /api/v1/destinations` reports local circuit/capacity state and counters. See [ownership](../reliability/ownership.md) and [retry/isolation](../reliability/retries.md).
 
-Transient HTTP/transport failures now schedule durable retries with full jitter and supported Retry-After delays, subject to stored budgets/deadlines. Permanent or exhausted work becomes DEAD_LETTER. `GET /api/v1/destinations` exposes local circuit/capacity state and diagnostic counters; history ownership metadata includes `next_attempt_at`. See [retry and isolation contract](../reliability/retries.md). Earlier phase3/4 descriptions of terminal handling for every observed failure are historical.
-
-## Phase 6 investigation and replay
+## Investigation and replay
 
 `GET /api/v1/deliveries` searches by optional exact `status`, `destinationId`, and `eventId`, with `limit` (1–100, default 20), `offset` (0–10000, default 0), and `hasMore`. History now includes replay receipts and pagination: `limit` (1–100, default 100), independent nonnegative `attemptOffset`, `historyOffset`, `replayOffset`, and corresponding HasMore flags.
 
 `POST /api/v1/deliveries/{id}/replays` accepts exactly `{"requestId":"UUID","expectedCycle":1}` as application/json (1024-byte maximum). A new dead-letter replay returns202; an identical repeat returns200 with the original receipt even after delivery succeeds. Reusing the global request ID for different parameters or replaying active/delivered work returns409. Retry uncertain responses with the same command. Frozen requests/keys and successful siblings stay unchanged.
 
-See [the replay contract](../reliability/replay.md) for pagination, concurrency, configuration behavior, errors and verification. Earlier phase summaries describe their historical scope.
+See [the replay contract](../reliability/replay.md) for pagination, concurrency, configuration behavior, errors and verification.
 
-## Phase 7 operational visibility
+## Operational visibility
 
 `GET /api/v1/overview` returns authoritative event/delivery/attempt/replay totals, state counts, per-destination counts and oldest active age from one PostgreSQL snapshot. History ownership adds nullable `trace_id`; attempts add nullable `trace_id` and `span_id`. These fields are absent only in historical saved responses; migrated database rows expose null when no context exists.
 
@@ -136,10 +132,10 @@ New event identities can receive503 `CAPACITY_EXCEEDED` when observed active del
 
 See [observability and operational controls](../observability/README.md) for trace lookup, metrics, readiness, optional local monitoring and verification.
 
-## Operational UI and local controls (phase 8)
+## Operational UI and local controls
 
-Open Relay's root page for event/delivery investigation, timelines and replay. `GET /api/v1/events` now supports `q` (literal case-insensitive substring of source, producer ID or receipt UUID, max128 characters) and aggregate `status` (PENDING, PROCESSING, DELIVERED, FAILED). Pages include `hasMore`, use the existing bounds and sort newest first. Offset pagination remains a live view. Search scans retained event metadata and is intended for MVP volumes.
+Open Relay's root page for event/delivery investigation, timelines and replay. `GET /api/v1/events` supports `q` (literal case-insensitive substring of source, producer ID or receipt UUID, max128 characters) and aggregate `status` (PENDING, PROCESSING, DELIVERED, FAILED). Pages include `hasMore`, use the existing bounds and sort newest first. Offset pagination remains a live view. Search scans retained event metadata and is intended for MVP volumes.
 
 `GET /api/v1/demo` reports whether local controls are enabled plus the two allowlisted receiver snapshots. `PUT /api/v1/demo/destinations/{destinationId}/mode?value=HEALTHY|UNAVAILABLE|TIMEOUT_BEFORE_COMMIT|COMMIT_THEN_TIMEOUT` sets an absolute mode. Controls default off, with explicit local Compose enablement. An unavailable control response is502 and may follow an applied change; retrying the same mode is safe. An unreachable receiver's mode is unknown, not assumed healthy. The receiver-side endpoint is GET/PUT `/api/v1/demo/mode` with the same `value` query on PUT. It returns404 when disabled. See [dashboard operations](../../dashboard/README.md) for scope, persistence and local-only limits. [OpenAPI0.9.0](openapi.yaml) describes the Relay endpoints.
 
-Phase9 adds fixed3s pre-commit and post-commit response-delay modes. A transaction-winning insert alone triggers the post-commit delay; identical duplicates return promptly, including after restart. Mode changes preserve all inbox/effect data. See the [fault contract](../reliability/fault-verification.md).
+The receivers implement fixed 3s pre-commit and post-commit response-delay modes. A transaction-winning insert alone triggers the post-commit delay; identical duplicates return promptly, including after restart. Mode changes preserve all inbox/effect data. See the [fault contract](../reliability/fault-verification.md).

@@ -1,6 +1,6 @@
 # Relay project instructions
 
-Phases 1–9 are completed and verified. Phase 9 fault verification and bounded performance work is complete. Phase 10 requires a new user request. Read the current project state before continuing with a new user request. The user also said not to worry about the interview walkthrough. Prioritize the functioning project and meaningful verification over presentation scripts or rehearsal.
+Phases 1–10 are completed and locally verified. Phase 10 finishes current documentation, CI and the commit/PR handoff requested by the user. Read the project state and inspect the phase 10 PR/check status before future work; do not assume it has been merged or infer another implementation phase. The user deprioritized interview rehearsal. Prioritize the functioning project and meaningful verification.
 
 Read outputs/relay-plan/README.md, outputs/relay-plan/architecture.md, outputs/relay-plan/implementation-roadmap.md, and outputs/relay-plan/project-state.md before continuing. Record actual progress, validation evidence, decisions, and remaining tasks in those documents as work proceeds. Planning recommendations are not implemented features.
 

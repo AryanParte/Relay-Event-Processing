@@ -1,33 +1,54 @@
-# Adapter and receiver contracts
+# Adapter and receiver development
 
-Phase 3 supplies pure preparation and one-attempt delivery interfaces in `relay-adapter-api`. `RequestPreparer.prepare` converts validated canonical JSON into an immutable `PreparedRequest`. It must perform no I/O. Its ID/version and route version are frozen with the body bytes. Bump the version when changing interpretation; retain historical versions while old work exists.
+The `relay-adapter-api` module contains framework-independent contracts for **pure preparation** and **one delivery attempt**. It has no scheduler or database dependency. Relay supplies destination addresses, transport deadlines, persistence, receiver keys, tracing and retry scheduling.
 
-`DeliveryAdapter.deliver` receives the frozen request and runtime transport. It invokes transport once and returns ACKNOWLEDGED, RETRYABLE, or TERMINAL with the observed HTTP status. It must not rewrite identity, schedule retries, mutate database state, or log payloads. Exceptions indicate potentially ambiguous outcomes. The built-in inventory and JSON webhook adapters require HTTP 200. Redirects are terminal; selected transient statuses are classified retryable. Phase 3 preserves every unsuccessful attempt as DEAD_LETTER, including retryable/unknown outcomes; later phases implement scheduling and recovery.
+| Contract | Responsibility |
+| --- | --- |
+| `RequestPreparer.prepare(String normalizedEventJson)` | Deterministically produce an immutable `PreparedRequest`; no I/O, clocks, random IDs or scheduling. Validate the target shape before returning. |
+| `PreparedRequest` | Method, destination-relative path, content type, immutable headers and defensively copied body bytes. Addresses and credentials are runtime configuration. |
+| `DeliveryAdapter.deliver(PreparedRequest, Transport)` | Call transport once; return `ACKNOWLEDGED`, `RETRYABLE` or `TERMINAL` with the HTTP status. Exceptions can represent ambiguous outcomes. |
 
-The runtime resolves adapter ID/version through Spring beans, resolves destination IDs to configured addresses, and enforces the existing full-body HTTP deadline and response bound. Register a new implementation as a `DeliveryAdapter` bean and a corresponding `RequestPreparer` bean; add a versioned route to routes.yaml and trusted destination configuration. No dispatcher switch on adapter IDs is required. This MVP has a fixed two-destination address map; extending destinations currently requires application configuration code, not dynamic plugins.
+Adapters must not mutate the ledger, perform hidden retries, replace idempotency keys, reinterpret old request bytes or log payloads. The runtime translates retryable/unknown results into durable schedules or terminal failure according to the stored cycle budget and deadline. It restores expired ownership and fences stale completions.
 
-The independent Maven module [adapter-example](../../examples/adapter-example/) depends only on the public adapter API at runtime. Its audit adapter recognizes HTTP 204 and is not activated in the default application. Its tests demonstrate extension, unchanged request identity and exactly one transport invocation. Run all contract checks with `./mvnw verify` from the root.
+## Existing integrations
+
+| Integration | Preparation / acknowledgement |
+| --- | --- |
+| Inventory REST | `inventory-rest:1` maps order data to `orderId` and `items`, validates the inventory schema, prepares `POST /api/v1/reservations`, expects HTTP 200. |
+| Notification webhook | `json-webhook:1` validates and preserves the canonical envelope, prepares `POST /api/v1/notifications`, expects HTTP 200. |
+| Order webhook ingress | `POST /webhooks/orders` normalizes business data with stable `X-Order-Event-Id` into canonical intake. [API contract](../api/README.md#order-webhook). |
+| Independent audit example | `audit-webhook:1` acknowledges HTTP 204; depends only on the public adapter API at runtime and is not enabled by default. [Example source and tests](../../examples/adapter-example/README.md). |
+
+Built-in delivery adapters classify 408, 429, 500, 502, 503 and 504 as retryable; other non-200 responses, including redirects, are terminal. Different acknowledgement semantics belong in a versioned adapter. A generic receiver's HTTP 202 would mean accepted there, not proof of its eventual business effect.
+
+## Add an integration
+
+1. Implement `RequestPreparer` with a stable ID/version, deterministic mapping, local target-schema validation and an absolute-path component relative to the configured destination (for example `/api/v1/audit`). Do not embed hostnames or secrets in the prepared request. Use [OrderRequestPreparers](../../relay-app/src/main/java/org/relay/app/routing/OrderRequestPreparers.java) as the built-in reference.
+2. Implement `DeliveryAdapter` with the **same ID/version**. Current route planning stores the preparer's ID/version as the delivery adapter selector, and the preparer version as the transform version. Inspect [AuditAdapter](../../examples/adapter-example/src/main/java/org/relay/example/AuditAdapter.java) for the minimal delivery contract.
+3. Register both as Spring beans available to `relay-app`. If they live in a separate module, add that module as an application dependency and explicitly register its beans; merely adding a Maven module does not activate it.
+4. Add a route to [routes.yaml](../../relay-app/src/main/resources/routes.yaml) using the event type, destination ID, preparer ID and route version. There can be one destination per event type. New incoming event types also need explicit intake/schema support; routes alone do not expand the validated CloudEvents subset.
+5. Configure the trusted receiver address and capacity. The current `DeliveryWorker` has a fixed inventory/notifications address map. A **third destination requires an explicit application configuration/code change**, plus any desired observability/control allowlist changes. There is no dynamic plugin discovery or arbitrary URL routing. Adding an adapter for an existing destination does not require a dispatcher switch on adapter IDs.
+6. Test preparation, delivery classification and receiver semantics, then run the normal verification. Keep historical delivery adapter versions available while retained work can refer to them. The preparation registry selects one current preparer per ID; it does not re-prepare replayed requests.
+
+Bump interpretation versions when mappings/contracts change. Each delivery freezes its route, adapter and transformation versions, exact body and key. Replay preserves that snapshot. Removing an old delivery adapter or pointing its destination at an incompatible receiver produces a configuration/delivery failure; do not silently reinterpret historical work.
+
+## Extension verification checklist
+
+- Deterministic output for the same canonical input; valid target shape; rejected invalid mappings; no network access during preparation.
+- Exactly one transport call per adapter invocation, unchanged prepared bytes/headers, explicit supported acknowledgements and failure classifications.
+- Stable receiver result under concurrent identical keys; conflicting content returns 409; an effect failure rolls back its inbox record too.
+- Restart and timeout after commit preserve deduplication. Replayed work still uses the frozen request/version/key and leaves successful siblings unchanged.
+
+Run the independent example with `./mvnw -pl examples/adapter-example -am test`; run the full build before distributing a changed platform. The example verifies the public delivery extension, not a complete third deployed service.
 
 ## Receiver semantics
 
-Inventory exposes `POST /api/v1/reservations` with application/json (`orderId`, `items`). Notifications exposes `POST /api/v1/notifications` with application/cloudevents+json (the accepted envelope). Each process exposes only its configured business endpoint, plus `GET /api/v1/effects` (latest 100 effects). They use separate roles and schemas on the same local PostgreSQL server.
+Inventory and notifications expose only their configured business endpoint, plus `GET /api/v1/effects` (latest 100 effects). Each has its own database role/schema. Both require an `Idempotency-Key` of 1–256 ASCII letters, digits, periods, underscores, colons or hyphens.
 
-Both require an `Idempotency-Key` containing 1–256 ASCII letters, digits, periods, underscores, colons or hyphens. The receiver fingerprints the endpoint and exact UTF-8 body bytes with SHA-256. Numerically or structurally equivalent reserialized bytes are deliberately different; Relay always retains its original bytes. In one transaction the receiver inserts its unique inbox key, persists a stable result and records its effect. Concurrent duplicates wait on the unique key, reread the committed result and return the same HTTP 200 result. Changed bytes under that key return 409. A failed effect insert rolls back the inbox too. Retention of both records is required for deduplication; there is no automatic purge.
+The receiver fingerprints the endpoint plus exact UTF-8 body bytes. Equivalent reserialized JSON bytes can conflict; Relay retains the original bytes. In one transaction the receiver inserts the unique inbox key, stable result and simulated effect. Concurrent identical requests wait on the unique key, then return the committed HTTP 200 result. Changed bytes return 409; failed effect insertion rolls back the inbox. Retention of both inbox and effect is required.
 
-`effectId` identifies a durable simulated reservation or received notification. These are simple effect ledgers, not a stock-management system or an email provider. Distinct producer identities can represent duplicate business intent; this contract does not detect that.
+`effectId` identifies a durable simulated reservation or received notification, not actual stock fulfillment or email delivery. Distinct producer identities can represent duplicate business intent. A header alone does not make an arbitrary remote API idempotent. [Fault modes](../reliability/fault-verification.md) expose both sides of the commit boundary.
 
-## Run and inspect
+## Transport metadata
 
-Compose enables `RELAY_DISPATCH_ENABLED=true`; plain JVM execution defaults to disabled unless explicitly enabled. One worker claims one PENDING record atomically, commits, sends HTTP, then records DELIVERED or DEAD_LETTER plus `lastOutcome` and `lastHttpStatus`. No DB locks span remote I/O. Event aggregate status is PENDING, PROCESSING, DELIVERED, or FAILED (at least one dead letter). All individual destination states remain visible.
-
-The phase 3 worker has no lease, retry schedule or automatic recovery for a crash after claim. Such work remains IN_FLIGHT. Failed work is preserved but cannot yet be replayed. This is the healthy delivery stage, not the completed resilience engine; do not operate multiple production instances or claim automatic crash recovery.
-
-Run `python3 scripts/verify-phase3.py` against the local running stack. It creates persistent synthetic records and verifies both deliveries, per-receiver concurrency/conflicts, and webhook deduplication. It respects configured ports in deploy/.env. Python 3 is needed only for this check.
-
-## Phase 4 update
-
-The phase 3 worker limitation above is historical: [durable ownership](../reliability/ownership.md) now provides token/lease fencing, reserved attempt history and recovery after process loss. Adapters still execute one call per reservation; repeated recovered attempts preserve their original request bytes and key. HTTP error retry policy and replay remain later phases.
-
-## Runtime tracing headers
-
-Phase7 adds per-attempt W3C trace propagation. Reserve `traceparent`, `tracestate` and `baggage` for the runtime; do not make them identity-affecting business headers. Relay replaces the trace headers and drops stored baggage at transport time. Frozen body bytes, business headers and receiver idempotency keys remain unchanged. Receivers use the HTTP context, including on replay, rather than treating a frozen event envelope's original context as the current attempt.
+Reserve `Idempotency-Key` for Relay's stable delivery identity. Reserve `traceparent`, `tracestate` and `baggage` for runtime context: transport replaces trace headers and drops stored baggage. Frozen body/business headers/key remain unchanged. Receivers use current HTTP context, including on replay, rather than a frozen envelope's original trace context. Request deadlines cannot revoke a remote effect; [ownership](../reliability/ownership.md) and [retries](../reliability/retries.md) explain recovery.

@@ -1,6 +1,6 @@
 # Observability and operational controls
 
-Phase 7 adds persisted trace correlation, attempt and receiver spans, structured delivery logs, Micrometer metrics, durable queue totals and a bounded intake guard. The core four-service runtime works without monitoring servers. This is a local, single-instance MVP; the event operations UI remains phase 8.
+Relay provides persisted trace correlation, attempt and receiver spans, structured delivery logs, Micrometer metrics, durable queue totals and a bounded intake guard. The core four-service runtime works without monitoring servers. This is a local, single-instance MVP; the [event operations UI](../../dashboard/README.md) is served by Relay.
 
 ## Start the optional local stack
 
@@ -12,7 +12,7 @@ docker compose --env-file deploy/.env -f deploy/compose.yaml -f deploy/compose.o
 
 | Tool | Local address | Purpose |
 | --- | --- | --- |
-| Relay dashboard | http://localhost:8080 | Dependency health |
+| Relay dashboard | http://localhost:8080 | Event/delivery operations and dependency health |
 | Durable overview | http://localhost:8080/api/v1/overview | Authoritative PostgreSQL counts and queue age |
 | Grafana | http://localhost:3000/d/relay-reliability/relay-reliability | Provisioned reliability dashboard, local anonymous Editor (enables Explore) |
 | Prometheus | http://localhost:9090 | Scrapes all three applications every five seconds |

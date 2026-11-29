@@ -17,4 +17,4 @@ printf '\n'
 curl --fail --silent --show-error --max-time 5 "$notifications_url/api/v1/info"
 printf '\n'
 curl --fail --silent --show-error --max-time 5 "$relay_url/" > /dev/null
-printf '%s\n' 'Foundation HTTP smoke checks passed.'
+printf '%s\n' 'Packaged runtime HTTP smoke checks passed.'

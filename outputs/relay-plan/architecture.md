@@ -1,12 +1,12 @@
 # Relay architecture and reliability contract
 
-Current implementation: phases1–9 complete and verified. See [project state](project-state.md), [phase9 evidence](../phase-9-report.md), [ownership implementation](../../docs/reliability/ownership.md) and [retry/isolation implementation](../../docs/reliability/retries.md). Phase6 replay and investigation APIs are implemented and verified. Phase7 telemetry and operational controls are implemented and verified. Phase8 operational UI and basic receiver fault controls are implemented and verified. The architecture below describes the full target MVP; the linked implementation guides are authoritative about current behavior.
+Current implementation: phases 1–10 complete and locally verified; documentation, CI configuration and isolated handoff checks are complete. This document specifies the implemented reliability contract. See [current project state](project-state.md), [architecture overview and sequences](../../docs/architecture.md), [ownership](../../docs/reliability/ownership.md) and [retry/isolation](../../docs/reliability/retries.md). Historical phase evidence is retained in separate reports.
 
 Relay is one modular Java application with PostgreSQL event/delivery intent, leases, attempts, schedules and history. Canonical/webhook intake prepares immutable destination requests. Bounded workers invoke reusable HTTP adapters; two independent receiver schemas persist inboxes and simulated effects. A React operational dashboard is served by Relay. Source and destination identities, frozen bytes and idempotency keys survive retry/recovery.
 
 ## Runtime and boundaries
 
-The following diagram describes the target MVP. Intake, worker, receiver effects, ownership recovery, retries and replay APIs are implemented; telemetry and operational APIs are implemented; the operational UI and basic HEALTHY/503 receiver controls are implemented.
+The diagram describes the implemented MVP. Four receiver modes cover healthy, 503, pre-commit timeout and post-commit response timeout; the operational UI calls real receiver controls.
 
 ~~~mermaid
 flowchart LR
@@ -46,11 +46,11 @@ The canonical input is CloudEvents 1.0 structured JSON over HTTP, with JSON even
 | POST /api/v1/deliveries/{id}/replays | Implemented: transactionally requeue a dead letter with a global request UUID and expected cycle; repeated commands resolve the original receipt. |
 | GET /api/v1/destinations | Implemented: local circuit/capacity state and diagnostic counters. |
 | GET /api/v1/overview | Implemented: one database snapshot of counts, state/destination totals and oldest active age;503 on storage failure. |
-| /api/v1/demo/* | Planned: submit bounded sample batches and change fixture fault modes in local demo mode. |
+| /api/v1/demo/* | Implemented: read local control state and set allowlisted receiver modes. The dashboard submits one sample at a time through canonical intake; there is no batch submission endpoint. |
 
 The webhook normalizer calls the same intake service. Current canonical intake returns 400 for malformed JSON, 413 above 256 KiB (including unknown-length requests), 415 for unsupported media type/charset/encoding, 422 for invalid envelope/data, unknown schema/type, no route, or invalid target payload, and 409 for conflicting identity reuse. Storage errors return 503 with uncertain-acceptance guidance. Structured errors contain `code`, `message`, and `violations` with JSON Pointer paths. Invalid input is rejected before acceptance; it does not become a delivery dead letter.
 
-After basic parsing and identity extraction, look up an existing source/id before applying current schema or route rules. Compare using PostgreSQL `jsonb` equality after removing only top-level `traceparent` and `tracestate`: object key order, whitespace and numerically equal representations are equivalent; array order, missing versus supplied attributes, and other content remain significant. No producer timestamp is generated. An equivalent repeat returns the original receipt without modifying its envelope, trace context or prepared requests. Different content conflicts. Parsing, UTF-8/Unicode, identity-byte and resource bounds still apply to duplicates. A future admission guard must preserve this duplicate-before-new-admission ordering.
+After basic parsing and identity extraction, look up an existing source/id before applying current schema or route rules. Compare using PostgreSQL `jsonb` equality after removing only top-level `traceparent` and `tracestate`: object key order, whitespace and numerically equal representations are equivalent; array order, missing versus supplied attributes, and other content remain significant. No producer timestamp is generated. An equivalent repeat returns the original receipt without modifying its envelope, trace context or prepared requests. Different content conflicts. Parsing, UTF-8/Unicode, identity-byte and resource bounds still apply to duplicates. The implemented admission guard preserves this duplicate-before-new-admission ordering.
 
 For a new identity, validate, resolve versioned static routes, run pure deterministic transformations, validate target payloads, and freeze prepared requests before the transaction. No remote I/O occurs here. In one transaction, insert the immutable event and one delivery per destination. A database uniqueness constraint arbitrates concurrent first submissions using `INSERT ... ON CONFLICT DO NOTHING`. A losing request re-reads the stored event in a separate READ COMMITTED statement and applies the same duplicate/conflict rule. The separate statement can observe a concurrent winner after its commit. An initial lookup alone is never sufficient deduplication.
 
@@ -58,7 +58,7 @@ A 202 response means durable acceptance by Relay, not receiver success. A crash 
 
 ## Persistence model
 
-The table below is the complete target model. Phases1–7 implement events, delivery ownership/budgets/schedules, attempts, transition history, replay operations and receiver records. Trace context and attempt references are persisted in V6; latency is measured in process histograms rather than persisted per attempt.
+The table below is the implemented persistence model. Phases1–7 implement events, delivery ownership/budgets/schedules, attempts, transition history, replay operations and receiver records. Trace context and attempt references are persisted in V6; latency is measured in process histograms rather than persisted per attempt.
 
 | Record | Essential information |
 | --- | --- |
@@ -129,11 +129,11 @@ Replay preserves the original event, destination identity, prepared request, and
 
 Never silently re-transform an old event during replay. An edited payload is a new event with explicit lineage and potential new business effects, outside the initial replay UI. Configuration changes must preserve the logical receiver and historical prepared-request contract. Removing an adapter or required destination configuration must surface a clear terminal configuration error.
 
-Retain event identities, delivery history, and receiver deduplication records for the same replay lifetime. For the small MVP, keep them until an explicit demo reset, disclose growth, and provide a deliberate local reset command after stopping workers and draining receiver requests. Reset invalidates the old replay history; no automatic retention purge initially.
+Retain event identities, delivery history, and receiver deduplication records for the same replay lifetime. The MVP keeps them until an explicit complete local reset. The [runbook](../../docs/operations/README.md#reset-and-retention) documents shutdown, growth and deliberate volume deletion. Reset invalidates old replay and deduplication history; there is no automatic retention purge.
 
 ## Adapters and transformation
 
-Phase 2 supplies the pure `RequestPreparer` contract described above. Phase 3 added a single-attempt delivery contract returning a typed acknowledgement, retryable failure with optional retry-after, or terminal failure. Keep preparation and delivery concerns separate; do not add network I/O to `prepare`. The runtime supplies deadlines and HTTP transport and owns delivery identity; phase7 supplies persisted context restoration and trace propagation. Adapters must not mutate queue state, schedule retries, or replace idempotency keys.
+Phase 2 supplies the pure `RequestPreparer` contract described above. Phase 3 added a single-attempt delivery contract returning a typed acknowledgement, retryable failure or terminal failure. The runtime captures Retry-After from transport responses. Keep preparation and delivery concerns separate; do not add network I/O to `prepare`. The runtime supplies deadlines and HTTP transport and owns delivery identity; phase7 supplies persisted context restoration and trace propagation. Adapters must not mutate queue state, schedule retries, or replace idempotency keys.
 
 Ship a generic JSON webhook adapter and an inventory REST adapter mapping order item fields into the inventory contract. An inbound order webhook normalizer illustrates the opposite boundary. Register adapters explicitly in application configuration; do not build dynamic plugin loading or an expression language. Provide a small independent example module and a reusable contract-test checklist. Extract another abstraction only when a real second implementation needs it.
 
@@ -153,7 +153,7 @@ Measure acceptance/rejection, dispatch and outcomes, deferrals, pending/DLQ coun
 
 Keep PostgreSQL durability enabled and use persistent volumes. Bound payloads, HTTP responses, worker concurrency, DB connection pools, and pending admission; apply a configured high-water mark with 503 responses before accepting more work. Poll and drain in batches. The high-water check is an approximate load guard, not a globally precise capacity guarantee. Preserve accepted work when telemetry fails. [PostgreSQL asynchronous commit caveat](https://www.postgresql.org/docs/18/wal-async-commit.html)
 
-The target reliability claim is durable, retryable delivery attempts with at-least-once behavior, bounded automatic retries, and preserved dead letters. Phases1–7 implement durable intake, bounded delivery attempts, retry/recovery and manual replay; eventual success still depends on receiver recovery and valid historical configuration. There is no universal exactly-once guarantee, guaranteed eventual success, global/event ordering, cross-service atomicity, or survival of database volume loss. A fresh producer ID can encode duplicate business intent. A producer's own database-to-Relay dual write remains its responsibility. The fixtures avoid that separate problem.
+The reliability claim is durable, retryable delivery attempts with at-least-once behavior, bounded automatic retries, and preserved dead letters. Phases1–7 implement durable intake, bounded delivery attempts, retry/recovery and manual replay; eventual success still depends on receiver recovery and valid historical configuration. There is no universal exactly-once guarantee, guaranteed eventual success, global/event ordering, cross-service atomicity, or survival of database volume loss. A fresh producer ID can encode duplicate business intent. A producer's own database-to-Relay dual write remains its responsibility. The fixtures avoid that separate problem.
 
 Expose the app and operator tools on loopback; keep configured destinations allowlisted and fault controls demo-only. Full authentication, multi-tenancy, and public hosting are deferred. A future public deployment would need a separate operational and security design.
 

@@ -1,6 +1,6 @@
 # Dead-letter investigation and replay
 
-Phase 6 adds delivery search, paginated history, and one-delivery replay. A dead letter is a durable delivery state in PostgreSQL, not another queue or a copied payload. The operational dashboard is a later phase; these APIs work now.
+Relay supports delivery search, paginated history, and one-delivery replay. A dead letter is a durable delivery state in PostgreSQL, not another queue or a copied payload. The [operational dashboard](../../dashboard/README.md) uses these APIs for investigation and recovery.
 
 ## Investigate
 

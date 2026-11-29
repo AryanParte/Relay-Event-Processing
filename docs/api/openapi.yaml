@@ -196,9 +196,9 @@ paths:
       summary: Inspect an immutable prepared destination request
       description: 'The request body is returned as JSON. Destination addresses and credentials
 
-        are runtime configuration. The stable receiver idempotency key is recorded
+        are runtime configuration. The stable receiver idempotency key and frozen request are retained across
 
-        now; receiver deduplication and outbound dispatch are not implemented yet.
+        retries, ownership recovery and replay. Participating receivers deduplicate effects.
 
         '
       parameters:

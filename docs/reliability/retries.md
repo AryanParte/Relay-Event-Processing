@@ -1,6 +1,6 @@
 # Retries and destination isolation
 
-Phase 5 builds on the ownership protocol. Completed attempts preserve their actual outcome while the delivery either completes, waits durably or becomes a dead letter. Decisions and next-attempt timestamps commit with the attempt and history; workers do not sleep to implement retry delays.
+Retry scheduling builds on the ownership protocol. Completed attempts preserve their actual outcome while the delivery either completes, waits durably or becomes a dead letter. Decisions and next-attempt timestamps commit with the attempt and history; workers do not sleep to implement retry delays.
 
 ## Retry contract
 
@@ -40,4 +40,4 @@ Circuit state and capacity are local to one process; they reset at restart and a
 
 `./mvnw verify` covers deterministic jitter and Retry-After, persisted scheduling, no-budget deferrals, expired deadlines, retry-transaction rollback, transient/timeout recovery, permanent failures, actual breaker transitions, bounded half-open probes, destination isolation and graceful draining against PostgreSQL and real local HTTP servers. `python3 scripts/verify-phase5-retries.py` verifies outage/recovery using the real Compose receivers and retains synthetic records. The phase4 crash check remains available to verify ambiguous committed effects after process loss.
 
-Replay controls, full telemetry dashboards, public authentication, automatic retention and an interview walkthrough remain outside phase 5.
+The [replay API](replay.md) and [operational dashboard](../../dashboard/README.md) support investigation and recovery. Public authentication and automatic retention remain outside the MVP.

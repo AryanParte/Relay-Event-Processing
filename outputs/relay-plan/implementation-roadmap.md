@@ -1,6 +1,6 @@
 # Relay implementation roadmap
 
-Status: chunks 1–9 completed and verified; chunk10 remains unstarted and requires a new user request. The user approved each completed phase and deprioritized the interview walkthrough. Functional validation remains necessary, but presentation scripts and rehearsal are not priorities. The user authorized commits and PRs after each completed phase in AryanParte/Relay-Event-Processing. This standing publication instruction does not authorize later implementation phases.
+Status: chunks 1–10 completed and locally verified. The user deprioritized interview rehearsal and authorized committing verified work, pushing a phase branch and opening a PR against main. Earlier phase descriptions below are historical milestone scope, not statements that later features are still missing.
 
 The sequence first establishes a vertical slice, then proves crash and duplicate handling, then adds the operational experience. A chunk is complete only when its exit evidence exists and project-state.md records the result. Write documentation alongside each behavior rather than postponing all explanation to the end.
 
@@ -90,17 +90,19 @@ Commit-then-response-failure applies only to the first response for each new del
 
 Run a bounded baseline such as 1,000 small events at a stated offered rate, recording hardware, versions, payload size, concurrency, queue growth, throughput and p50/p95 latency. This is a measurement workload, not a promised throughput result. Inspect query plans and pool/queue behavior, optimize demonstrated bottlenecks only, and rerun only when a change justifies it. Account for every accepted delivery as pending, in flight, delivered, or dead-lettered; reconcile receiver effects separately.
 
-## Chunk 10 Documentation and manual publication handoff
+## Chunk 10 Documentation, CI and publication handoff
+
+**Completed and locally verified.** Current README, architecture/sequence diagrams, API/adapter/reliability guides, runbook, testing/maintenance guide and CI are present. Clean build passed 86 backend tests; final browser run passed 13. A fresh isolated source build verified core/monitoring startup, real 503/replay, preserved receipt/effects across down/up and intentional complete reset without changing existing development data. Static contract/workflow/docs checks passed. See [phase 10 report](../phase-10-report.md). GitHub CI results are recorded separately on the authorized PR.
 
 **Depends on:** 1–9. **Size:** small to medium. Complete the professional project README, architecture/sequence diagrams, reliability limitations, API and adapter guide, example integrations, testing instructions, operational runbook, troubleshooting notes and measured benchmark report. Screenshots or a recording are optional presentation work after the functioning project is complete.
 
-Provide a clean project structure, .gitignore, sample environment configuration with no credentials, pinned dependencies, and a CI workflow file that runs the established checks. CI configuration is a local deliverable; running remote workflows or publishing is outside authorization. Make the license choice visible for the user before publication rather than inventing ownership claims.
+Provide a clean project structure, .gitignore, sample environment configuration with no credentials, pinned dependencies, and a CI workflow file that runs the established checks. The user has authorized committing/pushing this phase and opening a PR; its CI checks may run on GitHub. Do not merge or deploy. Make the unselected project license visible rather than inventing ownership or licensing claims.
 
-**Exit evidence:** follow the README from a clean local directory/build state; reproduce core and observability startup, tests and demo; verify reset semantics and limits; confirm every advertised capability has evidence. Update project-state.md with completed chunks, exact commands/results, known limitations and any remaining optional work. Hand the local repository-ready files to the user without any Git writes or publication.
+**Exit evidence:** follow the README from a clean local directory/build state; reproduce core and observability startup, tests and demo; verify reset semantics and limits; confirm every advertised capability has evidence. Update project-state.md with completed chunks, exact commands/results, known limitations and any remaining optional work. Commit verified work on a codex/ phase branch, push it and open a PR against main. Record remote CI separately from local evidence; leave merging to the user.
 
 ## Suggested final project structure
 
-This tree describes the final target. The root Maven modules, dashboard, deployment/scripts, API docs and order example now exist; dispatch/recovery packages and the adapter-example module also exist; observability configuration also exists; final runbooks remain later work.
+The runtime modules and examples are implemented. Phase 10 supplies the architecture overview, operations/testing guides and CI. Historical reports remain under outputs/.
 
 ~~~text
 relay/
@@ -115,8 +117,9 @@ relay/
   examples/adapter-example/
   dashboard/
   deploy/compose.yaml and observability configuration
-  scripts/demo, smoke, reset and benchmark helpers
-  docs/architecture, decisions, reliability, API, adapters, runbook, benchmarks
+  scripts/setup-local.sh, build.sh, smoke.sh and fault/workload helpers
+  docs/architecture.md, testing.md, reliability/, api/, adapters/, operations/
+  outputs/phase-9-performance.md and relay-plan/research.md
   .github/workflows/ci.yml
   .gitignore and environment example
 ~~~

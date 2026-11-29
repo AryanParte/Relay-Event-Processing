@@ -1,10 +1,10 @@
 # Relay implementation and research pack
 
-**Current status: phases1–8 complete and verified.** Phases9–10 require a new user request. Relay is independent of Nexus. The user has explicitly authorized committing and pushing the phase8 snapshot to [AryanParte/Relay-Event-Processing](https://github.com/AryanParte/Relay-Event-Processing); this overrides the prior local-only Git restriction for this publication. Interview rehearsal remains deprioritized.
+**Current status: phases1–9 complete and verified.** Phase10 requires a new user request. Relay is independent of Nexus. The user authorized a commit and pull request after every completed phase in [AryanParte/Relay-Event-Processing](https://github.com/AryanParte/Relay-Event-Processing), superseding the earlier Git restriction. Interview rehearsal remains deprioritized.
 
 Relay now accepts canonical events and order webhooks, validates and prepares destination requests, atomically persists delivery intent, dispatches with token/lease ownership, recovers process loss, and retries transient failures using durable jittered schedules. Independent receiver inbox/effect transactions deduplicate stable request keys. Per-destination circuit breakers and capacity limits protect healthy services. The dashboard exposes live overview, event search, delivery/history investigation, dead-letter replay and local HEALTHY/503 controls. Paginated dead-letter investigation and transactional idempotent replay preserve original requests and receiver keys.
 
-Latest validation: 81 backend tests and 11 browser tests passed; the final affected API suite passed3 checks. Real browser-driven503 exhaustion/recovery preserved request/key/versions, successful sibling history and one receiver effect per destination. Production desktop/mobile views and actual response schemas passed. See [phase8 report](../phase-8-report.md) for evidence and limits; [phase7 report](../phase-7-report.md) retains telemetry outage/restart evidence.
+Latest validation: 86 backend tests and 13 browser tests passed. Live pre/post-commit timeouts, receiver restart deduplication, four503 dead letters/replays and SIGKILL with pending/in-flight work passed. The 1,000-event workload delivered all2,000 destinations with1,000 effects per receiver; p95 acceptance44ms and event completion293ms at5 offered events/s. See [phase9 report](../phase-9-report.md) and [performance report](../phase-9-performance.md).
 
 
 | Document | Purpose |
@@ -26,4 +26,4 @@ The local stack remains Java21/Spring Boot/PostgreSQL plus two HTTP receivers an
 
 Phase7 adds correlated JSON logs, persisted trace context, attempt/receiver spans and replay links, bounded-label metrics, a durable overview, an approximate admission guard, and an optional local Prometheus/Grafana/Tempo overlay. Core runtime stays independent of the monitoring services.
 
-Remaining MVP work: expanded fault modes, measured fault/performance evidence and final handoff. Do not treat planned features as implemented. There is no universal exactly-once or ordering guarantee; receiver deduplication requires retained inbox/effect records, and database-volume loss loses the ledger. Breaker state and capacity are process-local.
+Remaining MVP work: phase10 final documentation, CI configuration and handoff. Do not treat planned features as implemented. There is no universal exactly-once or ordering guarantee; receiver deduplication requires retained inbox/effect records, and database-volume loss loses the ledger. Breaker state and capacity are process-local.

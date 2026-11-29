@@ -2,7 +2,7 @@
 
 Relay is a local integration and event processing platform built with Java and Spring Boot. It accepts validated order events, records independent destination requests in PostgreSQL, and exposes the accepted work through an inspection API. Its delivery engine and operational UI make asynchronous HTTP delivery, partial failure, retries and recovery inspectable.
 
-**Current status: phase 8 complete and verified.** Relay accepts and validates events, atomically stores delivery intent, delivers to independent receivers, retries transient failures, recovers lost workers, and preserves failed work for idempotent replay. The operational dashboard now provides live overview counts, event search, destination delivery history, dead-letter replay and local receiver failure controls. Structured logs, traces and metrics are available, with optional Grafana/Prometheus/Tempo. [Phase 8 evidence](outputs/phase-8-report.md) records the verified recovery workflow and limitations.
+**Current status: phase 9 complete and verified.** Relay accepts and validates events, atomically stores delivery intent, delivers to independent receivers, retries transient failures, recovers lost workers, and preserves failed work for idempotent replay. The operational dashboard now provides live overview counts, event search, destination delivery history, dead-letter replay and local receiver failure controls. Structured logs, traces and metrics are available, with optional Grafana/Prometheus/Tempo. Deterministic receiver timeouts, TCP fault tests and process-loss recovery are verified. A measured 1,000-event baseline delivered all 2,000 destination requests with one effect per key. See [phase9 evidence](outputs/phase-9-report.md) and [measured performance](outputs/phase-9-performance.md).
 
 ## Run locally
 
@@ -89,7 +89,7 @@ This is a local development MVP in progress. Durable intake is separate from rec
 
 There is no exactly-once claim, eventual-delivery guarantee, cross-service transaction, event ordering guarantee or automatic retention policy. The active-delivery admission guard is approximate under concurrent distinct producers. PostgreSQL volume loss loses the ledger. A new producer ID can still encode duplicate business intent, and a producer's own database-to-Relay dual write remains its responsibility.
 
-The selected dependency and image versions are pinned for repeatability. The service roles own separate PostgreSQL schemas but share a database server and failure domain. There is no public-hosting authentication or cloud infrastructure. The user authorized publishing the completed phase8 snapshot to this repository. Later implementation phases remain separately scoped.
+The selected dependency and image versions are pinned for repeatability. The service roles own separate PostgreSQL schemas but share a database server and failure domain. There is no public-hosting authentication or cloud infrastructure. The user authorizes commits and pull requests after each approved phase. Later implementation phases remain separately scoped.
 
 ## Phase 3 — delivery and independent receivers
 
@@ -117,4 +117,15 @@ See the [observability guide](docs/observability/README.md) for startup, queries
 
 ## Phase 8 — operational dashboard
 
-Event search, destination delivery filters, attempt/lifecycle/replay history, preserved request inspection, per-delivery replay and receiver HEALTHY/503 controls are available in the SPA. Pending intake/replay commands retain retry identity across reload; stale reads disable new replay actions. The live browser test proved real503 exhaustion and recovery with unchanged successful sibling history and one effect per receiver. See [dashboard operations and tests](dashboard/README.md) and [phase8 report](outputs/phase-8-report.md). Phase9 expanded faults/performance and phase10 final handoff remain pending approval.
+Event search, destination delivery filters, attempt/lifecycle/replay history, preserved request inspection, per-delivery replay and receiver HEALTHY/503 controls are available in the SPA. Pending intake/replay commands retain retry identity across reload; stale reads disable new replay actions. The live browser test proved real503 exhaustion and recovery with unchanged successful sibling history and one effect per receiver. See [dashboard operations and tests](dashboard/README.md) and [phase8 report](outputs/phase-8-report.md). Phase9 expanded faults and measurements are now verified; phase10 final handoff remains pending approval.
+
+## Phase 9 — deterministic faults and measured recovery
+
+Local controls can delay before commit or commit a new receiver effect and delay its response beyond Relay's deadline. Identical retries return the existing result promptly. PostgreSQL/receiver integration tests, Toxiproxy network cases and a real SIGKILL check prove UNKNOWN outcome handling, preserved pending work, receiver restart deduplication and healthy-destination isolation. No new runtime service or schema migration was needed.
+
+```sh
+python3 scripts/verify-phase9-faults.py
+python3 scripts/benchmark-local.py
+```
+
+Run these sequentially against the local stack. Fault verification restores healthy receivers and preserves evidence; the workload retains its records. At five offered events/s, the 1,000-event baseline recorded p95 acceptance 44 ms and both-destination completion 293 ms, with all 2,000 deliveries acknowledged and 1,000 effects per receiver. These are measurements at the documented load, not maximum capacity. See the [fault/workload guide](docs/reliability/fault-verification.md), [phase9 report](outputs/phase-9-report.md) and [performance report](outputs/phase-9-performance.md).

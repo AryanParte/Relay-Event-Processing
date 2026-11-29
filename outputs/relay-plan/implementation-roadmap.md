@@ -1,6 +1,6 @@
 # Relay implementation roadmap
 
-Status: chunks 1–8 completed and verified; chunks9–10 remain unstarted and require a new user request. The user approved each completed phase and deprioritized the interview walkthrough. Functional validation remains necessary, but presentation scripts and rehearsal are not priorities. After phase8, the user explicitly authorized committing and pushing the current snapshot to AryanParte/Relay-Event-Processing. This publication exception does not authorize later implementation phases.
+Status: chunks 1–9 completed and verified; chunk10 remains unstarted and requires a new user request. The user approved each completed phase and deprioritized the interview walkthrough. Functional validation remains necessary, but presentation scripts and rehearsal are not priorities. The user authorized commits and PRs after each completed phase in AryanParte/Relay-Event-Processing. This standing publication instruction does not authorize later implementation phases.
 
 The sequence first establishes a vertical slice, then proves crash and duplicate handling, then adds the operational experience. A chunk is complete only when its exit evidence exists and project-state.md records the result. Write documentation alongside each behavior rather than postponing all explanation to the end.
 
@@ -79,6 +79,8 @@ Both fixtures must persist an idempotency inbox and their visible effect in the 
 Frontend presentation can start after chunk 3 using the approved API contract, but the dashboard is not accepted until it works with the real engine. Do not allow parallel work to invent incompatible status semantics.
 
 ## Chunk 9 Fault demonstration and bounded performance work
+
+**Completed and verified.** Four real receiver modes, transaction-winner-only response delay, Toxiproxy latency/disconnection tests and live receiver/Relay restart checks are implemented. The clean build passed86 backend tests and the browser suite passed13. Live verification preserved original requests/keys, successful siblings and one receiver effect per key. The 1,000-event/5events-per-second baseline reconciled all2,000 delivered rows and1,000 effects per receiver, with p95 acceptance44ms and event completion293ms. Sampled pool/queue behavior and query plans did not justify tuning at this load. See [phase9 evidence](../phase-9-report.md), [measured baseline](../phase-9-performance.md) and [fault contract](../../docs/reliability/fault-verification.md).
 
 **Depends on:** 6–8. **Size:** medium. Finish deterministic simulator modes: healthy, 503 before commit, delay beyond the client deadline, and commit then lose/delay the response. Add Testcontainers/Toxiproxy network cases, a real process restart scenario, and repeatable fault-verification commands. Fault controls call real fixture behavior; they never assign Relay statuses directly.
 

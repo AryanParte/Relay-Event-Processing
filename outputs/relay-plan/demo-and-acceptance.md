@@ -1,25 +1,17 @@
 # Relay demonstration and MVP acceptance
 
-The finished MVP should make reliability visible in a repeatable three-to-five-minute local demonstration. These are planned acceptance criteria; no application or benchmark has been run yet.
+Phases1–8 established the intake, delivery, recovery, replay and observability evidence. Phase9 verified explicit timeout modes, TCP faults, process restart and the 1,000-event baseline. See [phase9 evidence](../phase-9-report.md) and [measurements](../phase-9-performance.md). This document tracks functional acceptance; an interview walkthrough or rehearsal is not required.
 
-## Demonstration story
+## Functional scenarios
 
-The producer submits order.created. Inventory records reservations and notifications records order received. These are independent consumers. A notification is not evidence of inventory success, payment completion, or a completed order saga. Two receivers are enough to show partial failure; a payment service would add little to this story.
+1. A healthy order creates independently inspectable inventory and notification deliveries and one receiver effect per stable delivery key.
+2. Inventory returns503 while notifications continue. Retry budgets, jitter, circuit deferrals, dead letters and guarded replay preserve accepted work and successful siblings.
+3. Inventory times out before committing. Relay records an ambiguous UNKNOWN attempt and retries after recovery; the fixture records no effect for its rejected request.
+4. Inventory commits but delays its first response beyond Relay's deadline. An identical retry returns the existing result promptly. The demonstrated effect remains singular even across receiver restart.
+5. Relay is killed with pending/in-flight accepted work after a receiver commit. Restart reclaims leases, retains UNKNOWN history and preserves receiver deduplication.
+6. A bounded workload records accepted events, every delivery state, independent receiver effects, latency, offered rate, queue behavior and query plans. Results are measurements, not capacity guarantees.
 
-| Approximate time | Action | Visible evidence |
-| --- | --- | --- |
-| 0:00–0:30 | Submit one healthy order. | One accepted event, two completed deliveries, two schema-specific requests, one effect at each receiver. |
-| 0:30–1:00 | Set inventory to 503 before commit; submit a fixed batch of roughly eight events. | Notifications complete while inventory attempts fail. |
-| 1:00–2:00 | Inspect inventory while automatic policy runs. | Scheduled backoff, circuit opening, suppressed calls, bounded half-open probes, error history and eventual DLQ by attempt budget or 60 s demo deadline. |
-| 2:00–3:00 | Restore inventory and replay selected failed deliveries. | Original delivery keys, new replay cycles, retained history, successful inventory effects, no resending successful notification siblings. |
-| 3:00–4:00 | Set inventory to commit then delay/drop its response for the next delivery. | Relay observes an ambiguous timeout and retries; receiver request count exceeds its effect count, which remains one. |
-| 4:00–5:00 | Open the timeline and telemetry. | Linked traces, queue recovery, retry/circuit metrics, and a concise explanation of the acknowledged outcome. |
-
-The main walkthrough may end sooner; waits should be bounded by the labelled demo policy. The UI must show state transitions produced by the engine, not advance a scripted simulation. Warm dependencies and images before an interview. Initial downloads require network access; the prepared runtime should not need external services.
-
-The commit-then-response-failure mode affects only the first response for a new delivery key. Later identical requests return the stored result promptly. Count received requests and committed effects separately. Turning a fault mode off must preserve the receiver inbox and effects; otherwise the demonstration would erase the evidence it is meant to show.
-
-Provide a short alternative CLI script using the same API. A separate advanced demonstration stops and restarts Relay with committed pending work. This should preserve the queue and recover expired claims without creating duplicate receiver effects.
+The receivers are independent consumers; a notification is not evidence of inventory success, payment completion or a completed order saga. All faults use actual HTTP/TCP behavior. No scenario advances a scripted delivery status or clears deduplication data to simulate success.
 
 ## Acceptance matrix
 
@@ -35,9 +27,9 @@ Provide a short alternative CLI script using the same API. A separate advanced d
 | Recovery API correctness | Concurrent replay and ambiguous replay responses preserve one operation/cycle; new replay of a successful delivery is refused. |
 | Operations UI | Real data, filtering, retry ETA, attempt timeline, terminal reason, replay eligibility/results, and reliable loading/error states. |
 | Observability | Correlated logs; persisted context and distributed attempt traces; provisioned metrics dashboard; queue-age and error indicators. |
-| Developer experience | Reproducible build/start/test commands, useful OpenAPI/examples, adapter guide, architecture and limitations, failure walkthrough and runbook. |
+| Developer experience | Reproducible build/start/test commands, useful OpenAPI/examples, adapter guide, architecture and limitations, repeatable fault checks and runbook. |
 | Performance | One reproducible bounded workload with measured results and acceptance accounting; no unsupported scale claims. |
-| Local handoff | Repository-ready files and local CI configuration; no Git writes, remote modifications or publishing by the assistant. |
+| Local handoff | Source, documentation and verification evidence committed on phase branches with a PR, as now authorized by the user. Final CI/documentation handoff remains phase10. |
 
 ## High-value test cases
 

@@ -1,0 +1,17 @@
+{
+  "specversion": "1.0",
+  "id": "order-created-1001",
+  "source": "urn:relay:examples:orders",
+  "type": "dev.relay.order.created.v1",
+  "time": "2026-11-28T18:00:00Z",
+  "datacontenttype": "application/json",
+  "dataschema": "urn:relay:schema:order-created:1",
+  "data": {
+    "orderId": "order-1001",
+    "customerId": "customer-101",
+    "items": [
+      {"sku": "SKU-RELAY-001", "quantity": 2},
+      {"sku": "SKU-RELAY-002", "quantity": 1}
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+relay:
+  routing:
+    routes:
+      - event-type: dev.relay.order.created.v1
+        destination-id: inventory
+        preparer-id: inventory-rest
+        route-version: "1"
+      - event-type: dev.relay.order.created.v1
+        destination-id: notifications
+        preparer-id: json-webhook
+        route-version: "1"

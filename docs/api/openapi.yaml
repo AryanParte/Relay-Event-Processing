@@ -1,0 +1,1231 @@
+openapi: 3.1.0
+info:
+  title: Relay event processing and recovery API
+  version: 0.8.0
+  description: Durable intake, delivery and replay with correlated traces, bounded retries, database-backed
+    operational totals and an approximate active-delivery admission limit. No universal exactly-once guarantee.
+servers:
+- url: http://localhost:8080
+  description: Local Relay instance
+tags:
+- name: Events
+- name: Deliveries
+paths:
+  /api/v1/events:
+    post:
+      tags:
+      - Events
+      operationId: submitEvent
+      summary: Accept an event and atomically store its delivery intents
+      description: 'Accepts a strict subset of CloudEvents 1.0 structured JSON. New events
+
+        must use the supported order type/schema. Unknown properties, malformed
+
+        UTF-8/JSON, duplicate object keys, trailing values, null characters, and
+
+        unpaired Unicode surrogates are rejected. The streamed body limit is
+
+        262144 bytes; nesting is limited to 64. Numeric precision and magnitude
+
+        are bounded before PostgreSQL conversion. Compression is unsupported.
+
+
+        The inventory request is POST /api/v1/reservations with orderId and items.
+
+        The notification request is POST /api/v1/notifications with the accepted
+
+        CloudEvents envelope. Preparation and target validation are local; no
+
+        downstream calls occur during acceptance. A 202 is returned after commit.
+
+
+        Concurrent identical submissions create one event and one delivery per
+
+        configured destination. Duplicate submissions return the original
+
+        immutable request snapshots without rerunning current transformations.
+
+
+        New identities are rejected with503 CAPACITY_EXCEEDED if current active deliveries plus fan-out
+        exceed the configured high-water limit. This approximate guard can overshoot under concurrent
+        distinct producers. Accepted duplicates resolve before the guard; rejection rolls back all tentative
+        intent.'
+      requestBody:
+        required: true
+        content:
+          application/cloudevents+json:
+            schema:
+              $ref: '#/components/schemas/OrderCreatedEvent'
+            example:
+              specversion: '1.0'
+              source: urn:relay:examples:orders
+              id: order-created-1001
+              type: dev.relay.order.created.v1
+              time: '2026-11-28T18:00:00Z'
+              datacontenttype: application/json
+              dataschema: urn:relay:schema:order-created:1
+              data:
+                orderId: order-1001
+                customerId: customer-101
+                items:
+                - sku: SKU-RELAY-001
+                  quantity: 2
+                - sku: SKU-RELAY-002
+                  quantity: 1
+      responses: &id001
+        '202':
+          description: Event and all destination intents committed; duplicate is false.
+          headers:
+            Location:
+              $ref: '#/components/headers/EventLocation'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventReceipt'
+        '200':
+          description: Identical event already accepted; original receipt with duplicate true.
+          headers:
+            Location:
+              $ref: '#/components/headers/EventLocation'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventReceipt'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: The source and ID identify an accepted event with different content.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '413':
+          description: Request body exceeds 262144 bytes, including streamed requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '415':
+          description: Unsupported media type, charset, or content encoding.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '422':
+          description: 'Invalid envelope or business payload, unsupported type/schema,
+
+            no configured route, or prepared request failing target validation.
+
+            No event or partial delivery fan-out is accepted.
+
+            '
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
+    get:
+      tags:
+      - Events
+      operationId: listEvents
+      summary: List accepted events
+      description: Offset pagination is a current view, not a stable snapshot across requests.
+      parameters:
+      - in: query
+        name: limit
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - in: query
+        name: offset
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 10000
+          default: 0
+      - in: query
+        name: q
+        description: Case-insensitive literal substring of producer ID, source or receipt UUID; control characters are invalid.
+        schema: {type: string, maxLength: 128}
+      - in: query
+        name: status
+        description: Aggregate event status; FAILED means at least one destination is dead-lettered.
+        schema: {type: string, enum: [PENDING, PROCESSING, DELIVERED, FAILED]}
+      responses:
+        '200':
+          description: A page of accepted events; no total count is returned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
+  /api/v1/events/{eventId}:
+    get:
+      tags:
+      - Events
+      operationId: getEvent
+      summary: Inspect an accepted event and its delivery references
+      parameters:
+      - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Accepted event receipt. A read always returns duplicate false.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventReceipt'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
+  /api/v1/deliveries/{deliveryId}:
+    get:
+      tags:
+      - Deliveries
+      operationId: getDelivery
+      summary: Inspect an immutable prepared destination request
+      description: 'The request body is returned as JSON. Destination addresses and credentials
+
+        are runtime configuration. The stable receiver idempotency key is recorded
+
+        now; receiver deduplication and outbound dispatch are not implemented yet.
+
+        '
+      parameters:
+      - in: path
+        name: deliveryId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Delivery metadata and its original prepared request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
+  /webhooks/orders:
+    post:
+      tags:
+      - Events
+      operationId: submitOrderWebhook
+      summary: Normalize an order JSON webhook into canonical intake
+      parameters:
+      - in: header
+        name: X-Order-Event-Id
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9._:-]{1,128}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: &id007
+              $ref: '#/components/schemas/OrderCreatedData'
+      responses: *id001
+  /api/v1/deliveries/{id}/history:
+    get:
+      tags:
+      - Deliveries
+      operationId: getDeliveryHistory
+      summary: Inspect ownership, reserved attempts and durable transition history
+      description: One consistent snapshot per response. Attempts sort by cycle/ordinal, history by ID,
+        replays by resulting cycle, oldest first. Advance each list independently with its offset and
+        HasMore flag. Lists are append-only across requests. Reservations are not exact network-call counts;
+        UNKNOWN may follow a committed receiver effect. Responses use no-store.
+      parameters:
+      - &id005
+        name: id
+        in: path
+        required: true
+        schema: &id002
+          type: string
+          format: uuid
+      - in: query
+        name: limit
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 100
+      - in: query
+        name: attemptOffset
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+          default: 0
+      - in: query
+        name: historyOffset
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+          default: 0
+      - in: query
+        name: replayOffset
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+          default: 0
+      responses:
+        '200':
+          description: Ownership and independently paginated durable history
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryHistory'
+        '400': &id003
+          description: Invalid command, ID or query
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404': &id006
+          description: Unknown delivery
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '503': &id004
+          description: Storage unavailable; retry with the same request ID and parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/destinations:
+    get:
+      operationId: getDestinationRuntime
+      summary: Inspect local circuit state, capacity and diagnostic counters
+      description: Counters reset with the process. Capacity deferrals count skipped poll slots, not failed
+        deliveries. inFlight includes claim/bookkeeping tasks as well as HTTP. Breaker state is local
+        to this instance.
+      responses:
+        '200':
+          description: Current worker state
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - enabled
+                - destinations
+                properties:
+                  enabled:
+                    type: boolean
+                  destinations:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - destinationId
+                      - circuitState
+                      - inFlight
+                      - capacity
+                      - dispatches
+                      - timeouts
+                      - circuitDeferrals
+                      - capacityDeferrals
+                      properties:
+                        destinationId:
+                          type: string
+                        circuitState:
+                          type: string
+                        inFlight:
+                          type: integer
+                          minimum: 0
+                        capacity:
+                          type: integer
+                          minimum: 0
+                        dispatches:
+                          type: integer
+                          minimum: 0
+                        timeouts:
+                          type: integer
+                          minimum: 0
+                        circuitDeferrals:
+                          type: integer
+                          minimum: 0
+                        capacityDeferrals:
+                          type: integer
+                          minimum: 0
+                additionalProperties: false
+  /api/v1/deliveries:
+    get:
+      tags:
+      - Deliveries
+      operationId: searchDeliveries
+      summary: Search deliveries and dead letters
+      description: 'Optional exact filters combine with AND. Order: createdAt descending, deliveryId descending.
+        Live offset pagination may shift as filter membership changes; no total count. All responses use
+        no-store.'
+      parameters:
+      - in: query
+        name: limit
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - in: query
+        name: offset
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 10000
+          default: 0
+      - in: query
+        name: status
+        schema: &id010
+          type: string
+          enum:
+          - PENDING
+          - IN_FLIGHT
+          - RETRY_WAIT
+          - DELIVERED
+          - DEAD_LETTER
+      - in: query
+        name: destinationId
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9._:-]{1,128}$
+      - in: query
+        name: eventId
+        schema: *id002
+      responses:
+        '200':
+          description: Filtered page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliverySearchPage'
+        '400': *id003
+        '503': *id004
+  /api/v1/deliveries/{id}/replays:
+    post:
+      tags:
+      - Deliveries
+      operationId: replayDelivery
+      summary: Replay one dead letter with an idempotent operator request ID
+      description: Global requestId identifies deliveryId and expectedCycle. Resolve an existing ID before
+        checking current eligibility; identical repeats return the original receipt even after success/restart.
+        A new command requires DEAD_LETTER at expectedCycle. Receipt, cycle reset and audit commit atomically.
+        Frozen request bytes/versions/key and siblings are unchanged. Fresh budget/deadline use current
+        retry policy. Missing historical configuration terminates through maintenance. Strict unique JSON
+        keys, no extra fields or trailing values; streamed body limit 1024 bytes. Receipt describes acceptance,
+        not current status. Responses use no-store.
+      parameters:
+      - *id005
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplayCommand'
+      responses:
+        '202':
+          description: New replay committed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReplayReceipt'
+        '200':
+          description: Existing replay; original immutable receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReplayReceipt'
+        '400': *id003
+        '404': *id006
+        '409':
+          description: Request identity conflict or ineligible state/cycle
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '413':
+          description: Replay body exceeds 1024 bytes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '415':
+          description: Use uncompressed UTF-8 application/json
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '503': *id004
+  /api/v1/overview:
+    get:
+      operationId: getOverview
+      summary: Read durable operational totals from PostgreSQL
+      description: One repeatable-read snapshot. Active means PENDING, RETRY_WAIT or IN_FLIGHT. Age is
+        since original delivery creation, including time spent in earlier cycles; zero when none. Attempt
+        totals count reservations, not network calls. These durable totals survive restarts. No-store;
+        storage failure returns503, never invented zero totals.
+      responses:
+        '200':
+          description: Durable totals and per-destination state counts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Overview'
+        '503':
+          description: Database unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/demo:
+    get:
+      operationId: getLocalControls
+      summary: Read local receiver fault modes and counters
+      description: Disabled by default. Compose explicitly enables controls. Unreachable receivers have unknown mode; request counters and mode reset on restart, effects persist. Health/readiness is independent of the simulated business mode.
+      responses:
+        '200':
+          description: Control availability and configured receiver snapshots
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled, destinations]
+                properties:
+                  enabled: {type: boolean}
+                  destinations:
+                    type: array
+                    items: {$ref: '#/components/schemas/LocalReceiver'}
+  /api/v1/demo/destinations/{destinationId}/mode:
+    put:
+      operationId: setLocalReceiverMode
+      summary: Set an absolute receiver mode through an allowlisted local endpoint
+      description: UNAVAILABLE returns HTTP503 before the receiver inbox/effect transaction. HEALTHY restores business processing but does not replay dead letters. Repeating the same PUT is safe after an uncertain response. No authentication; use only on a trusted loopback-bound local environment.
+      parameters:
+      - in: path
+        name: destinationId
+        required: true
+        schema: {type: string, enum: [inventory, notifications]}
+      - in: query
+        name: value
+        required: true
+        schema: {type: string, enum: [HEALTHY, UNAVAILABLE]}
+      responses:
+        '200':
+          description: Observed receiver state after applying the mode
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LocalReceiver'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404':
+          description: Controls disabled or destination unknown
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApiError'}
+        '502':
+          description: Receiver response unavailable; mode may already have changed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApiError'}
+components:
+  parameters:
+    EventId:
+      in: path
+      name: eventId
+      required: true
+      description: Relay-generated internal ID, distinct from the producer's CloudEvents id.
+      schema:
+        type: string
+        format: uuid
+  headers:
+    EventLocation:
+      description: Relative URL of the accepted event's receipt.
+      schema:
+        type: string
+        format: uri-reference
+        example: /api/v1/events/8ba18cf7-b2b4-4d20-ab09-e18b19cdeed9
+  responses:
+    BadRequest:
+      description: Malformed JSON, invalid UUID, or invalid query parameter.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    NotFound:
+      description: No accepted event or delivery exists for that ID.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    DatabaseUnavailable:
+      description: 'PostgreSQL is unavailable or a database operation failed. For submission,
+
+        commit may have succeeded even if acknowledgement was lost. Retry with
+
+        the same source, id, and content to resolve the outcome safely.
+
+        '
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+  schemas:
+    LocalReceiver:
+      type: object
+      required: [destinationId, reachable]
+      properties:
+        destinationId: {type: string}
+        reachable: {type: boolean}
+        mode: {type: string, enum: [HEALTHY, UNAVAILABLE]}
+        receivedRequests: {type: integer, minimum: 0}
+        rejectedRequests: {type: integer, minimum: 0}
+        effectCount: {type: integer, minimum: 0}
+        message: {type: string}
+
+    OrderCreatedEvent:
+      type: object
+      additionalProperties: false
+      description: 'Strict envelope for a newly accepted order event. Already accepted
+
+        identities resolve against their stored content before current schema
+
+        validation. Arbitrary extensions, data_base64, and batch input are unsupported.
+
+        '
+      required:
+      - specversion
+      - source
+      - id
+      - type
+      - datacontenttype
+      - dataschema
+      - data
+      properties:
+        specversion:
+          type: string
+          const: '1.0'
+        source:
+          type: string
+          format: uri-reference
+          minLength: 1
+          maxLength: 512
+          description: Exact identity string; also limited to 1024 UTF-8 bytes.
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Producer's event ID; also limited to 256 UTF-8 bytes.
+        type:
+          type: string
+          const: dev.relay.order.created.v1
+        datacontenttype:
+          type: string
+          const: application/json
+        dataschema:
+          type: string
+          format: uri
+          const: urn:relay:schema:order-created:1
+        time:
+          type: string
+          format: date-time
+          description: Optional producer event time. Relay does not synthesize this attribute.
+        subject:
+          type: string
+          maxLength: 256
+        traceparent:
+          type: string
+          pattern: ^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$
+          description: Optional trace context, excluded from event-content comparison.
+        tracestate:
+          type: string
+          maxLength: 512
+          description: Optional trace context, excluded from event-content comparison.
+        data: *id007
+    OrderCreatedData:
+      type: object
+      additionalProperties: false
+      required:
+      - orderId
+      - customerId
+      - items
+      properties:
+        orderId:
+          $ref: '#/components/schemas/BusinessId'
+        customerId:
+          $ref: '#/components/schemas/BusinessId'
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/OrderItem'
+    BusinessId:
+      type: string
+      minLength: 1
+      maxLength: 128
+      pattern: ^[A-Za-z0-9][A-Za-z0-9._-]*$
+    OrderItem:
+      type: object
+      additionalProperties: false
+      required:
+      - sku
+      - quantity
+      properties:
+        sku:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]*$
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 1000000
+    EventReceipt:
+      type: object
+      additionalProperties: false
+      required:
+      - eventId
+      - source
+      - id
+      - type
+      - acceptedAt
+      - status
+      - duplicate
+      - deliveries
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        source:
+          type: string
+        id:
+          type: string
+        type:
+          type: string
+        acceptedAt:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/EventStatus'
+        duplicate:
+          type: boolean
+          description: True only when a POST resolves an already accepted event.
+        deliveries:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/DeliveryReference'
+    DeliveryReference:
+      type: object
+      additionalProperties: false
+      required:
+      - deliveryId
+      - destinationId
+      - status
+      properties:
+        deliveryId:
+          type: string
+          format: uuid
+        destinationId:
+          type: string
+        status:
+          $ref: '#/components/schemas/DeliveryStatus'
+    EventSummary:
+      type: object
+      additionalProperties: false
+      required:
+      - eventId
+      - source
+      - id
+      - type
+      - acceptedAt
+      - status
+      - deliveryCount
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        source:
+          type: string
+        id:
+          type: string
+        type:
+          type: string
+        acceptedAt:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/EventStatus'
+        deliveryCount:
+          type: integer
+          minimum: 1
+    EventPage:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - limit
+      - offset
+      - hasMore
+      properties:
+        hasMore: {type: boolean}
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventSummary'
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        offset:
+          type: integer
+          minimum: 0
+          maximum: 10000
+    DeliveryDetail:
+      type: object
+      additionalProperties: false
+      required:
+      - deliveryId
+      - eventId
+      - destinationId
+      - status
+      - idempotencyKey
+      - adapterId
+      - adapterVersion
+      - routeVersion
+      - transformVersion
+      - preparedRequest
+      properties:
+        lastOutcome:
+          type:
+          - string
+          - 'null'
+        lastHttpStatus:
+          type:
+          - integer
+          - 'null'
+        deliveryId:
+          type: string
+          format: uuid
+        eventId:
+          type: string
+          format: uuid
+        destinationId:
+          type: string
+        status:
+          $ref: '#/components/schemas/DeliveryStatus'
+        idempotencyKey:
+          type: string
+          description: Stable destination-operation identity retained with the prepared request.
+        adapterId:
+          type: string
+        adapterVersion:
+          type: string
+        routeVersion:
+          type: string
+        transformVersion:
+          type: string
+        preparedRequest:
+          $ref: '#/components/schemas/PreparedRequest'
+    PreparedRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - method
+      - path
+      - contentType
+      - headers
+      - body
+      properties:
+        method:
+          type: string
+          const: POST
+        path:
+          type: string
+          description: Relative destination path frozen at acceptance; excludes the base URL.
+          enum:
+          - /api/v1/reservations
+          - /api/v1/notifications
+        contentType:
+          type: string
+          enum:
+          - application/json
+          - application/cloudevents+json
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+          description: Frozen prepared headers, excluding runtime credentials.
+        body:
+          type: object
+          description: Original target JSON; orderId/items for inventory, envelope for notifications.
+    ApiError:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - violations
+      properties:
+        code:
+          type: string
+          description: Machine-readable error code; message wording is not a stable discriminator.
+        message:
+          type: string
+        violations:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - path
+            - message
+            properties:
+              path:
+                type: string
+              message:
+                type: string
+    EventStatus:
+      type: string
+      enum:
+      - PENDING
+      - PROCESSING
+      - DELIVERED
+      - FAILED
+    DeliveryStatus:
+      type: string
+      enum:
+      - PENDING
+      - IN_FLIGHT
+      - RETRY_WAIT
+      - DELIVERED
+      - DEAD_LETTER
+    ReplayCommand:
+      type: object
+      required:
+      - requestId
+      - expectedCycle
+      properties:
+        requestId: *id002
+        expectedCycle:
+          type: integer
+          minimum: 1
+          maximum: 2147483646
+      additionalProperties: false
+    ReplayReceipt:
+      type: object
+      required:
+      - requestId
+      - deliveryId
+      - expectedCycle
+      - resultingCycle
+      - acceptedAt
+      - cycleDeadline
+      - maxAttempts
+      properties:
+        requestId: *id002
+        deliveryId: *id002
+        expectedCycle: &id008
+          type: integer
+        resultingCycle: *id008
+        acceptedAt: &id009
+          type: string
+          format: date-time
+        cycleDeadline: *id009
+        maxAttempts: *id008
+      additionalProperties: false
+    DeliverySearchItem:
+      type: object
+      required:
+      - deliveryId
+      - eventId
+      - destinationId
+      - status
+      - cycle
+      - attemptsReserved
+      - maxAttempts
+      - createdAt
+      - nextAttemptAt
+      - cycleDeadline
+      - lastOutcome
+      - lastHttpStatus
+      - source
+      - producerId
+      properties:
+        deliveryId: *id002
+        eventId: *id002
+        destinationId: &id011
+          type: string
+        status: *id010
+        cycle: *id008
+        attemptsReserved: *id008
+        maxAttempts: *id008
+        createdAt: *id009
+        nextAttemptAt: *id009
+        cycleDeadline: *id009
+        lastOutcome:
+          type:
+          - string
+          - 'null'
+        lastHttpStatus: &id012
+          type:
+          - integer
+          - 'null'
+        source: *id011
+        producerId: *id011
+      additionalProperties: false
+    DeliverySearchPage:
+      type: object
+      required:
+      - items
+      - limit
+      - offset
+      - hasMore
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeliverySearchItem'
+        limit: *id008
+        offset: *id008
+        hasMore: &id013
+          type: boolean
+      additionalProperties: false
+    DeliveryOwnership:
+      type: object
+      required:
+      - status
+      - cycle
+      - attempts_reserved
+      - max_attempts
+      - lease_until
+      - cycle_deadline
+      - next_attempt_at
+      - trace_id
+      properties:
+        status: *id010
+        cycle: *id008
+        attempts_reserved: *id008
+        max_attempts: *id008
+        lease_until:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        cycle_deadline: *id009
+        next_attempt_at: *id009
+        trace_id:
+          type:
+          - string
+          - 'null'
+          pattern: ^[a-f0-9]{32}$
+      additionalProperties: false
+    DeliveryAttempt:
+      type: object
+      required:
+      - id
+      - cycle
+      - ordinal
+      - reserved_at
+      - finished_at
+      - outcome
+      - http_status
+      - trace_id
+      - span_id
+      properties:
+        id: *id002
+        cycle: *id008
+        ordinal: *id008
+        reserved_at: *id009
+        finished_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        outcome: *id011
+        http_status: *id012
+        trace_id:
+          type:
+          - string
+          - 'null'
+          pattern: ^[a-f0-9]{32}$
+        span_id:
+          type:
+          - string
+          - 'null'
+          pattern: ^[a-f0-9]{16}$
+      additionalProperties: false
+    DeliveryTransition:
+      type: object
+      required:
+      - id
+      - cycle
+      - claim_token
+      - occurred_at
+      - kind
+      - status
+      - replay_request_id
+      properties:
+        id:
+          type: integer
+          format: int64
+        cycle: *id008
+        claim_token:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        occurred_at: *id009
+        kind: *id011
+        status: *id010
+        replay_request_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+      additionalProperties: false
+    ReplayHistoryItem:
+      type: object
+      required:
+      - request_id
+      - expected_cycle
+      - resulting_cycle
+      - accepted_at
+      - cycle_deadline
+      - max_attempts
+      properties:
+        request_id: *id002
+        expected_cycle: *id008
+        resulting_cycle: *id008
+        accepted_at: *id009
+        cycle_deadline: *id009
+        max_attempts: *id008
+      additionalProperties: false
+    HistoryPagination:
+      type: object
+      required:
+      - limit
+      - attemptOffset
+      - historyOffset
+      - replayOffset
+      - attemptsHasMore
+      - historyHasMore
+      - replaysHasMore
+      properties:
+        limit: *id008
+        attemptOffset: *id008
+        historyOffset: *id008
+        replayOffset: *id008
+        attemptsHasMore: *id013
+        historyHasMore: *id013
+        replaysHasMore: *id013
+      additionalProperties: false
+    DeliveryHistory:
+      type: object
+      required:
+      - ownership
+      - attempts
+      - history
+      - replays
+      - pagination
+      properties:
+        ownership:
+          $ref: '#/components/schemas/DeliveryOwnership'
+        attempts:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeliveryAttempt'
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeliveryTransition'
+        replays:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReplayHistoryItem'
+        pagination:
+          $ref: '#/components/schemas/HistoryPagination'
+      additionalProperties: false
+    DeliveryStateCounts:
+      type: object
+      required:
+      - PENDING
+      - IN_FLIGHT
+      - RETRY_WAIT
+      - DELIVERED
+      - DEAD_LETTER
+      properties:
+        PENDING: &id014
+          type: integer
+          minimum: 0
+        IN_FLIGHT: *id014
+        RETRY_WAIT: *id014
+        DELIVERED: *id014
+        DEAD_LETTER: *id014
+      additionalProperties: false
+    DestinationOverview:
+      type: object
+      required:
+      - destinationId
+      - states
+      - activeCount
+      - oldestActiveAgeSeconds
+      properties:
+        destinationId:
+          type: string
+        states:
+          $ref: '#/components/schemas/DeliveryStateCounts'
+        activeCount: *id014
+        oldestActiveAgeSeconds: &id015
+          type: number
+          minimum: 0
+      additionalProperties: false
+    Overview:
+      type: object
+      required:
+      - observedAt
+      - eventCount
+      - deliveryCount
+      - attemptCount
+      - replayCount
+      - activeCount
+      - deadLetterCount
+      - oldestActiveAgeSeconds
+      - states
+      - destinations
+      properties:
+        observedAt:
+          type: string
+          format: date-time
+        eventCount: *id014
+        deliveryCount: *id014
+        attemptCount: *id014
+        replayCount: *id014
+        activeCount: *id014
+        deadLetterCount: *id014
+        oldestActiveAgeSeconds: *id015
+        states:
+          $ref: '#/components/schemas/DeliveryStateCounts'
+        destinations:
+          type: array
+          items:
+            $ref: '#/components/schemas/DestinationOverview'
+      additionalProperties: false

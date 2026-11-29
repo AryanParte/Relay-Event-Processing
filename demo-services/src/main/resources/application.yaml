@@ -1,0 +1,67 @@
+spring:
+  application:
+    name: relay-${DEMO_SERVICE_ROLE:inventory}
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:15432/relay_platform?currentSchema=inventory}
+    username: ${SPRING_DATASOURCE_USERNAME:inventory}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+    hikari:
+      maximum-pool-size: 4
+      minimum-idle: 1
+      connection-timeout: 5000
+  flyway:
+    enabled: true
+    create-schemas: false
+  main:
+    banner-mode: "off"
+
+relay:
+  demo:
+    role: ${DEMO_SERVICE_ROLE:inventory}
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+
+management:
+  tracing:
+    sampling:
+      probability: 1.0
+    export:
+      enabled: false
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  opentelemetry:
+    tracing:
+      export:
+        max-queue-size: 512
+        max-batch-size: 128
+        schedule-delay: 1s
+        timeout: 2s
+        otlp:
+          connect-timeout: 1s
+          timeout: 2s
+      limits:
+        max-attribute-value-length: 256
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+  info:
+    env:
+      enabled: false
+
+logging:
+  structured:
+    format:
+      console: logstash

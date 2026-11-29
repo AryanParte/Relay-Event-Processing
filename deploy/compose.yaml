@@ -1,0 +1,107 @@
+name: relay-local
+
+services:
+  postgres:
+    image: postgres:18.7-alpine3.24@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    environment:
+      POSTGRES_USER: relay_admin
+      POSTGRES_DB: relay_platform
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/.env}
+      RELAY_DB_PASSWORD: ${RELAY_DB_PASSWORD:?Set RELAY_DB_PASSWORD in deploy/.env}
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD in deploy/.env}
+      NOTIFICATIONS_DB_PASSWORD: ${NOTIFICATIONS_DB_PASSWORD:?Set NOTIFICATIONS_DB_PASSWORD in deploy/.env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-15432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./postgres/001-create-service-databases.sh:/docker-entrypoint-initdb.d/001-create-service-databases.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  relay:
+    image: relay-local-app:0.1.0
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: relay
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/relay_platform?currentSchema=relay
+      SPRING_DATASOURCE_USERNAME: relay
+      SPRING_DATASOURCE_PASSWORD: ${RELAY_DB_PASSWORD:?Set RELAY_DB_PASSWORD in deploy/.env}
+      SPRING_FLYWAY_DEFAULT_SCHEMA: relay
+      RELAY_DEMO_CONTROLS_ENABLED: "true"
+      RELAY_DISPATCH_ENABLED: "true"
+      RELAY_INVENTORY_URL: http://inventory:8080
+      RELAY_NOTIFICATIONS_URL: http://notifications:8080
+    ports:
+      - "127.0.0.1:${RELAY_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      inventory:
+        condition: service_healthy
+      notifications:
+        condition: service_healthy
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  inventory:
+    image: relay-local-demo-services:0.1.0
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: demo-service
+    environment:
+      RELAY_DEMO_CONTROLS_ENABLED: "true"
+      DEMO_SERVICE_ROLE: inventory
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/relay_platform?currentSchema=inventory
+      SPRING_DATASOURCE_USERNAME: inventory
+      SPRING_DATASOURCE_PASSWORD: ${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD in deploy/.env}
+      SPRING_FLYWAY_DEFAULT_SCHEMA: inventory
+    ports:
+      - "127.0.0.1:${INVENTORY_PORT:-8081}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  notifications:
+    image: relay-local-demo-services:0.1.0
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: demo-service
+    environment:
+      RELAY_DEMO_CONTROLS_ENABLED: "true"
+      DEMO_SERVICE_ROLE: notifications
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/relay_platform?currentSchema=notifications
+      SPRING_DATASOURCE_USERNAME: notifications
+      SPRING_DATASOURCE_PASSWORD: ${NOTIFICATIONS_DB_PASSWORD:?Set NOTIFICATIONS_DB_PASSWORD in deploy/.env}
+      SPRING_FLYWAY_DEFAULT_SCHEMA: notifications
+    ports:
+      - "127.0.0.1:${NOTIFICATIONS_PORT:-8082}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  postgres_data:

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>4.2.0</version>
+    <relativePath/>
+  </parent>
+  <groupId>org.relay</groupId>
+  <artifactId>relay-parent</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+  <packaging>pom</packaging>
+  <name>Relay</name>
+  <description>Resilient integration and event processing platform</description>
+  <modules>
+    <module>relay-adapter-api</module>
+    <module>relay-app</module>
+    <module>demo-services</module>
+    <module>examples/adapter-example</module>
+  </modules>
+  <properties>
+    <java.version>21</java.version>
+    <cloudevents.version>5.1.0</cloudevents.version>
+    <networknt.version>3.0.9</networknt.version>
+    <resilience4j.version>2.4.0</resilience4j.version>
+    <project.build.outputTimestamp>2026-11-28T00:00:00Z</project.build.outputTimestamp>
+  </properties>
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>org.relay</groupId><artifactId>relay-adapter-api</artifactId><version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.cloudevents</groupId><artifactId>cloudevents-json-jackson3</artifactId><version>${cloudevents.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.networknt</groupId><artifactId>json-schema-validator</artifactId><version>${networknt.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.github.resilience4j</groupId><artifactId>resilience4j-circuitbreaker</artifactId><version>${resilience4j.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.github.resilience4j</groupId><artifactId>resilience4j-bulkhead</artifactId><version>${resilience4j.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.github.resilience4j</groupId><artifactId>resilience4j-micrometer</artifactId><version>${resilience4j.version}</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId><artifactId>maven-enforcer-plugin</artifactId><version>3.6.2</version>
+        <executions><execution><id>build-toolchain</id><goals><goal>enforce</goal></goals>
+          <configuration><rules>
+            <requireJavaVersion><version>[21,22)</version><message>Build Relay with JDK 21, or use the Docker build.</message></requireJavaVersion>
+            <requireMavenVersion><version>[3.9.12,4)</version></requireMavenVersion>
+          </rules></configuration>
+        </execution></executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <argLine>-Djdk.httpclient.disableRetryConnect=true -Djdk.httpclient.enableAllMethodRetry=false -Djdk.httpclient.redirects.retrylimit=1</argLine>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

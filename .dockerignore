@@ -1,0 +1,16 @@
+.git
+.idea
+.vscode
+.DS_Store
+**/.DS_Store
+.env
+.env.*
+**/.env
+**/.env.*
+**/target
+**/node_modules
+**/dist
+**/coverage
+**/playwright-report
+work
+outputs

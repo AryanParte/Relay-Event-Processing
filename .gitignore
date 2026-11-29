@@ -1,0 +1,17 @@
+# Build products and local tooling
+**/target/
+dashboard/node_modules/
+dashboard/dist/
+work/
+.DS_Store
+.idea/
+*.iml
+.vscode/
+
+# Local credentials and machine configuration
+.env
+.env.*
+!.env.example
+*.log
+
+# Keep wrapper scripts, Maven metadata, and npm lockfiles in source.

@@ -1,10 +1,10 @@
 # Relay project instructions
 
-Phases 1–8 are completed and verified. The user approved phase 8 and it is complete. Phases 9 onward require a new user request. Read the current project state before continuing with a new user request. The user also said not to worry about the interview walkthrough. Prioritize the functioning project and meaningful verification over presentation scripts or rehearsal.
+Phases 1–9 are completed and verified. Phase 9 fault verification and bounded performance work is complete. Phase 10 requires a new user request. Read the current project state before continuing with a new user request. The user also said not to worry about the interview walkthrough. Prioritize the functioning project and meaningful verification over presentation scripts or rehearsal.
 
 Read outputs/relay-plan/README.md, outputs/relay-plan/architecture.md, outputs/relay-plan/implementation-roadmap.md, and outputs/relay-plan/project-state.md before continuing. Record actual progress, validation evidence, decisions, and remaining tasks in those documents as work proceeds. Planning recommendations are not implemented features.
 
-The user explicitly authorized committing and pushing the current project to https://github.com/AryanParte/Relay-Event-Processing after phase 8. This specific publication request supersedes the earlier prohibition on Git initialization, staging, commits and push for this snapshot. Keep credentials, work/, caches and generated build files local. Do not infer approval for later implementation phases, deployments, other repositories or unrelated remote changes.
+The user authorized commits and pull requests after every completed phase, starting with phase 9, in https://github.com/AryanParte/Relay-Event-Processing. Create a codex/ phase branch, commit verified work, push it and open a pull request against main. This standing instruction supersedes earlier Git/publication restrictions. Do not merge PRs, deploy publicly, modify unrelated repositories or infer authorization for later implementation phases. Keep credentials, work/, caches and generated build files local.
 
 Relay and the separate Nexus project must remain independent. Prioritize correct, inspectable delivery and recovery behavior over additional infrastructure or presentation work.
 

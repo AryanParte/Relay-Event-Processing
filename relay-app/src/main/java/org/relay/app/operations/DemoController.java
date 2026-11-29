@@ -15,7 +15,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** Only configured receivers are reachable. Disabled unless explicitly enabled locally. */
 @RestController
 public class DemoController {
-    public enum Mode { HEALTHY, UNAVAILABLE }
+    public enum Mode { HEALTHY, UNAVAILABLE, TIMEOUT_BEFORE_COMMIT, COMMIT_THEN_TIMEOUT }
     private final boolean enabled;
     private final Map<String,URI> destinations;
     private final DeadlineHttpClient http;
@@ -48,7 +48,7 @@ public class DemoController {
             if(response.statusCode()!=200) throw new IllegalStateException();
             var body=json.readTree(response.body());
             if(!id.equals(body.path("destinationId").asString()) || !body.path("mode").isString()
-                    || !java.util.Set.of("HEALTHY","UNAVAILABLE").contains(body.path("mode").asString())) throw new IllegalStateException();
+                    || !java.util.Set.of("HEALTHY","UNAVAILABLE","TIMEOUT_BEFORE_COMMIT","COMMIT_THEN_TIMEOUT").contains(body.path("mode").asString())) throw new IllegalStateException();
             for(String field:List.of("receivedRequests","rejectedRequests","effectCount"))
                 if(!body.path(field).isIntegralNumber() || body.path(field).asLong()<0) throw new IllegalStateException();
             return Map.of("destinationId",id,"reachable",true,"mode",body.path("mode").asString(),

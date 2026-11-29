@@ -15,3 +15,7 @@ work/
 *.log
 
 # Keep wrapper scripts, Maven metadata, and npm lockfiles in source.
+
+# Python verification helpers
+__pycache__/
+*.pyc

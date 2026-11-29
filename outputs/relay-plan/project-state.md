@@ -1,10 +1,10 @@
 # Relay project state and session handoff
 
-Updated November 28, 2026. Phases 1–8 are complete and verified. The user approved phase 8; phases 9–10 require a new user request. No Git operations occurred during phases1–8. The user subsequently authorized committing and pushing the current snapshot to AryanParte/Relay-Event-Processing. The interview walkthrough is deprioritized.
+Updated November 28, 2026. Phases 1–9 are complete and verified. The user approved phase9 and its commit/PR handoff. Phase10 requires a new user request. No Git operations occurred during phases1–8. The user subsequently authorized committing and pushing the current snapshot to AryanParte/Relay-Event-Processing. The interview walkthrough is deprioritized.
 
 ## Persistent constraints
 
-Development and runtime remain local. The user explicitly authorized Git initialization, staging, commit and push of the current phase8 snapshot to https://github.com/AryanParte/Relay-Event-Processing; this supersedes the earlier Git/publication prohibition for this request only. No unrelated remote changes or later implementation phases are authorized. Relay remains independent of Nexus. Keep source/build files at the root, scratch/toolchains/caches/logs under work/, and user-facing reports under outputs/.
+Development and runtime remain local. The user authorized committing, pushing and opening a PR after each completed phase in https://github.com/AryanParte/Relay-Event-Processing. Use codex/ phase branches; do not merge without authorization. This supersedes the earlier Git/publication prohibition. No unrelated remote changes or later implementation phases are authorized. Relay remains independent of Nexus. Keep source/build files at the root, scratch/toolchains/caches/logs under work/, and user-facing reports under outputs/.
 
 ## Implemented and verified
 
@@ -63,9 +63,24 @@ Phase8 evidence: clean frontend/Maven build passed81 tests (77 Relay, 2 receiver
 
 Phase8 runtime: optional seven-service monitoring stack retained. Both receivers restored HEALTHY. Ledger after verification:32 events,64 deliveries,88 attempt reservations,5 replays,zero active,one preexisting dead letter retained; all phase8 work delivered. Browser-local command storage is single-operator convenience; clearing it or using concurrent tabs/origins can lose coordination. Offset pages can shift and metadata search scans small retained datasets. No Git operations or publication occurred.
 
-Next authorization boundary: phase9 expanded delay/commit-then-response-loss simulator modes, targeted network/process faults and bounded measured performance. Phase10 final documentation/publication handoff follows separately. Neither is authorized by phase8 approval. Do not spend time on interview rehearsal.
+Next authorization boundary: phase10 final documentation, CI configuration and handoff. Phase9 approval does not authorize phase10 implementation. Do not spend time on interview rehearsal.
 
 
 ## Authorized initial publication
 
 The user requested commit/push of all current project code to the existing, empty public repository AryanParte/Relay-Event-Processing. A project-local repository isolates Relay from the unrelated repository rooted at the user's home directory. The publication includes source, scripts, lockfiles, configuration templates, documentation and report screenshots. Local credentials, work/toolchains/caches/logs, node_modules, target and dist stay excluded. The candidate-file scan found no local credential values or common private-key/token patterns. Existing phase8 verification remains applicable; this publication makes no application-code changes. The intended remote default branch is main. Phases9–10 remain unstarted.
+
+
+## Phase 9 completed
+
+Implemented TIMEOUT_BEFORE_COMMIT (3s then503, no transaction) and COMMIT_THEN_TIMEOUT (winner commits then delays response3s; duplicates return promptly), with captured per-request mode, dashboard controls and OpenAPI0.9.0. No new schema or permanent runtime service. The test-scoped Testcontainers2.0.5 Toxiproxy module uses the pinned2.12.0 multi-architecture image. Faults do not mutate Relay ledger state. ReceiverStore now returns an internal result plus insertion-winner flag; public receiver responses remain unchanged.
+
+Validation: clean build passed86 backend tests (79 Relay,5 receiver,2 example), no failures/errors/skips. Focused fault suites passed7. Browser suite passed13; production desktop/320px controls rendered without errors or overflow. Actual demo response/OpenAPI0.9.0/package-byte checks passed. Live scripts/verify-phase9-faults.py passed healthy delivery, pre-commit timeout, post-commit UNKNOWN then ACKNOWLEDGED, receiver restart deduplication, four503 dead-letter/replays and SIGKILL with two pending/two in-flight inventory deliveries after real receiver commit. All eleven fault-test events recovered with one effect per destination key; successful sibling histories were unchanged. Both receivers were restored HEALTHY.
+
+Bounded workload: scripts/benchmark-local.py accepted1,000 events at5 offered events/s, delivered2,000 rows in2,000 attempts and recorded1,000 effects in each receiver. Accounted run200.23s, acceptance p50/p95 9.68/44.25ms, individual-delivery p50/p95 152.56/286.60ms, both-destination p50/p95 153.48/293.47ms. Queue samples peaked at9 active and1.62s oldest age; Relay pool samples peaked4/8, pending0, timeouts0. Indexed producer/due/history plans were inspected. No tuning was justified at this load; no maximum-capacity claim. Hardware, image/runtime versions, method and limitations are in the [performance report](../phase-9-performance.md) and [compact measurements](../phase-9-measurements.json).
+
+Evidence: [phase9 report](../phase-9-report.md), [fault guide](../../docs/reliability/fault-verification.md), work/phase9-fault-evidence.json, work/phase9-benchmark-evidence.json and work/logs/phase9-*. Current ledger after workload:1,043 events,2,086 deliveries,2,136 reservations,9 replay receipts,zero active deliveries and one preexisting dead letter. All phase9 workload/fault records remain inspectable. Optional monitoring remains enabled and no Nexus services were changed.
+
+Git handoff: phase8 snapshot is on origin/main at83172e0. Phase9 is committed/pushed for PR review from codex/phase-9-faults-performance against main; do not merge without authorization. Standing user preference is a commit and PR after each approved completed phase. Credentials, raw work evidence, toolchains, caches and generated build files stay ignored. Phase10 remains unstarted.
+
+The phase9 PR is left open for review. Before choosing a later phase branch base, check whether it has been merged; preserve the completed phase9 implementation if main still contains only phase8.

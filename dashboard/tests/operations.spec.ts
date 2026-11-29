@@ -101,3 +101,23 @@ test('shows loading until a response arrives and explains disabled local control
   await expect(page.getByText('Local failure controls are disabled.', { exact: false })).toBeVisible();
   await expect(page.getByRole('button', { name: /Return 503/ })).toHaveCount(0);
 });
+
+for (const [label, value] of [['Timeout before commit on inventory', 'TIMEOUT_BEFORE_COMMIT'], ['Commit then timeout on inventory', 'COMMIT_THEN_TIMEOUT']]) {
+  test(`applies ${value} through the receiver API and renders the observed mode`, async ({ page }) => {
+    let mode = 'HEALTHY';
+    await page.route('**/api/v1/demo', route => route.fulfill({ json: { enabled: true, destinations: [{ destinationId: 'inventory', reachable: true, mode, receivedRequests: 3, rejectedRequests: 0, effectCount: 1 }] } }));
+    await page.route('**/api/v1/demo/destinations/inventory/mode?*', route => {
+      expect(route.request().method()).toBe('PUT');
+      mode = new URL(route.request().url()).searchParams.get('value')!;
+      return route.fulfill({ json: { mode } });
+    });
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto('/#controls');
+    await page.getByRole('button', { name: label, exact: true }).click();
+    expect(mode).toBe(value);
+    await expect(page.getByText(value.replaceAll('_', ' '), { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.getByRole('button', { name: 'Set inventory healthy' }).click();
+    await expect(page.getByText('HEALTHY', { exact: true })).toBeVisible();
+  });
+}

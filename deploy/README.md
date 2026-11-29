@@ -1,6 +1,6 @@
 # Local runtime
 
-The local topology contains Relay, PostgreSQL and two independent simulator processes. Inventory and notifications reuse one image but have different configured roles, database users and schemas. Relay durably accepts event/delivery intent and exposes delivery, history, replay and overview APIs. The receivers expose health, business endpoints and effect inspection with transactional idempotency. Compose enables bounded leased dispatch, retries and recovery after initial receiver startup. Interactive simulator controls are a later phase.
+The local topology contains Relay, PostgreSQL and two independent simulator processes. Inventory and notifications reuse one image but have different configured roles, database users and schemas. Relay durably accepts event/delivery intent and exposes delivery, history, replay and overview APIs. The receivers expose health, business endpoints and effect inspection with transactional idempotency. Compose enables bounded leased dispatch, retries and recovery after initial receiver startup. Interactive simulator controls are enabled locally: HEALTHY, UNAVAILABLE, TIMEOUT_BEFORE_COMMIT and COMMIT_THEN_TIMEOUT. See [fault verification](../docs/reliability/fault-verification.md) for behavior, controls and measured-workload commands.
 
 From the project root, run the setup script to generate unique local credentials without replacing an existing environment file. Then start the stack:
 

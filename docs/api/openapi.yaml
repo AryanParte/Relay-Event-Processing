@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Relay event processing and recovery API
-  version: 0.8.0
+  version: 0.9.0
   description: Durable intake, delivery and replay with correlated traces, bounded retries, database-backed
     operational totals and an approximate active-delivery admission limit. No universal exactly-once guarantee.
 servers:
@@ -518,7 +518,7 @@ paths:
     put:
       operationId: setLocalReceiverMode
       summary: Set an absolute receiver mode through an allowlisted local endpoint
-      description: UNAVAILABLE returns HTTP503 before the receiver inbox/effect transaction. HEALTHY restores business processing but does not replay dead letters. Repeating the same PUT is safe after an uncertain response. No authentication; use only on a trusted loopback-bound local environment.
+      description: UNAVAILABLE returns HTTP503 before the receiver inbox/effect transaction. TIMEOUT_BEFORE_COMMIT waits3s then returns503 without committing. COMMIT_THEN_TIMEOUT commits a new effect and delays its response3s; identical repeats promptly return the persisted result. Mode is captured when a valid request enters. HEALTHY restores business processing but does not replay dead letters. Repeating the same PUT is safe after an uncertain response. No authentication; use only on a trusted loopback-bound local environment.
       parameters:
       - in: path
         name: destinationId
@@ -527,7 +527,7 @@ paths:
       - in: query
         name: value
         required: true
-        schema: {type: string, enum: [HEALTHY, UNAVAILABLE]}
+        schema: {type: string, enum: [HEALTHY, UNAVAILABLE, TIMEOUT_BEFORE_COMMIT, COMMIT_THEN_TIMEOUT]}
       responses:
         '200':
           description: Observed receiver state after applying the mode
@@ -594,7 +594,7 @@ components:
       properties:
         destinationId: {type: string}
         reachable: {type: boolean}
-        mode: {type: string, enum: [HEALTHY, UNAVAILABLE]}
+        mode: {type: string, enum: [HEALTHY, UNAVAILABLE, TIMEOUT_BEFORE_COMMIT, COMMIT_THEN_TIMEOUT]}
         receivedRequests: {type: integer, minimum: 0}
         rejectedRequests: {type: integer, minimum: 0}
         effectCount: {type: integer, minimum: 0}

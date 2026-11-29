@@ -54,21 +54,23 @@ public class ReceiverController {
             validateStrings(parsed);
             if(!schema.validate(parsed).isEmpty()) throw new IllegalArgumentException();
         } catch(Exception e) {throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"Invalid receiver payload");}
-        controls.beforeDelivery();
+        var mode=controls.beforeDelivery();
         // Fingerprint exact body bytes; Relay freezes these across all attempts.
         var digest=MessageDigest.getInstance("SHA-256");
         digest.update(path.getBytes(StandardCharsets.UTF_8)); digest.update((byte)0); digest.update(bytes);
         var span=tracer.spanBuilder("relay.receiver.accept").startSpan();
         try(var scope=span.makeCurrent()) {
             span.setAttribute("relay.idempotency_key",key);
-            var result=store.accept(key,digest.digest(),payload); // Proxy commits before logging acknowledgement.
+            var accepted=store.accept(key,digest.digest(),payload); // Transaction proxy commits before any response fault.
+            var result=accepted.result();
             span.setAttribute("relay.effect.id",result.path("effectId").asString());
             var previous=org.slf4j.MDC.getCopyOfContextMap();
             try {
                 org.slf4j.MDC.put("traceId",span.getSpanContext().getTraceId());org.slf4j.MDC.put("spanId",span.getSpanContext().getSpanId());
                 org.slf4j.LoggerFactory.getLogger(ReceiverController.class).atInfo()
-                    .addKeyValue("idempotencyKey",key).addKeyValue("effectId",result.path("effectId").asString()).log("Receiver acknowledged committed result");
+                    .addKeyValue("idempotencyKey",key).addKeyValue("effectId",result.path("effectId").asString()).log("Receiver committed or deduplicated result");
             } finally {org.slf4j.MDC.clear();if(previous!=null) org.slf4j.MDC.setContextMap(previous);}
+            controls.afterCommit(mode,accepted.inserted());
             return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
         } catch(RuntimeException error) {
             span.setStatus(io.opentelemetry.api.trace.StatusCode.ERROR,error.getClass().getSimpleName());throw error;

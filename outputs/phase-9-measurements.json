@@ -1,0 +1,313 @@
+{
+  "source": "urn:relay:benchmark:89c35089-d2a6-44fc-882d-adbd620a8425",
+  "configuration": {
+    "events": 1000,
+    "rate": 5,
+    "concurrency": 8,
+    "drain_seconds": 180
+  },
+  "hardware": {
+    "hostOS": "macOS-26.6.2-arm64-arm-64bit",
+    "architecture": "arm64",
+    "cpu": "Apple M3",
+    "hostMemoryBytes": "17179869184",
+    "hostLogicalCPUs": "8",
+    "docker": "\"29.6.2\" CPUs=8 Memory=8321798144 OS=Docker Desktop Architecture=aarch64"
+  },
+  "versions": {
+    "java": "21",
+    "springBoot": "4.2.0",
+    "postgres": "18.7",
+    "application": "0.1.0-SNAPSHOT"
+  },
+  "policy": {
+    "pollMs": 250,
+    "concurrencyPerDestination": 2,
+    "requestTimeoutSeconds": 2,
+    "attemptsPerCycle": 5,
+    "cycleSeconds": 600
+  },
+  "method": "Paced HTTP intake, no producer retries; fresh HTTP connection per request; monotonic client timings. DB accepted_at to final acknowledged attempt for delivery/event latency. No warmup events excluded.",
+  "containers": "grafana running grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101\ninventory running relay-local-demo-services:0.1.0\nnotifications running relay-local-demo-services:0.1.0\npostgres running postgres:18.7-alpine3.24@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71\nprometheus running prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06\nrelay running relay-local-app:0.1.0\ntempo running grafana/tempo:3.1.1@sha256:64e2fbd56d9c2b3412a4b430a58ea59e91a670b1e75f920a0c702213ad145044",
+  "runningContainerCountOnSharedDockerHost": 16,
+  "summary": {
+    "acknowledgedIntake": 1000,
+    "intakeSeconds": 199.83034245902672,
+    "accountedRunSeconds": 200.23219408397563,
+    "acceptedEventsPerSecond": 5.00424503953918,
+    "deliveredPerSecondIncludingOfferingAndDrain": 9.988403758694357,
+    "acceptanceP50Ms": 9.675250155851245,
+    "acceptanceP95Ms": 44.249583035707474,
+    "deliveryP50Ms": 152.558,
+    "deliveryP95Ms": 286.601,
+    "eventCompletionP50Ms": 153.482,
+    "eventCompletionP95Ms": 293.473,
+    "maximumClientStartLagMs": 50.47454219311476,
+    "maximumSampledActive": 9,
+    "maximumSampledQueueAgeSeconds": 1.61732
+  },
+  "accounting": {
+    "events": 1000,
+    "states": {
+      "DELIVERED": 2000
+    },
+    "inventoryEffects": 1000,
+    "notificationEffects": 1000,
+    "attempts": 2000
+  },
+  "passed": true,
+  "queryPlans": {
+    "producerLookup": [
+      {
+        "Plan": {
+          "Node Type": "Index Scan",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Scan Direction": "Forward",
+          "Index Name": "events_producer_identity",
+          "Relation Name": "events",
+          "Alias": "events",
+          "Startup Cost": 0.28,
+          "Total Cost": 8.3,
+          "Plan Rows": 1,
+          "Plan Width": 16,
+          "Actual Startup Time": 0.05,
+          "Actual Total Time": 0.05,
+          "Actual Rows": 1.0,
+          "Actual Loops": 1,
+          "Disabled": false,
+          "Index Cond": "((source = 'urn:relay:benchmark:89c35089-d2a6-44fc-882d-adbd620a8425'::text) AND (producer_id = 'load-0000-da9d24cc-ad27-4ae1-97fc-1e8f34648e15'::text))",
+          "Rows Removed by Index Recheck": 0,
+          "Index Searches": 1,
+          "Shared Hit Blocks": 3,
+          "Shared Read Blocks": 0,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Dirtied Blocks": 0,
+          "Local Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0
+        },
+        "Planning": {
+          "Shared Hit Blocks": 141,
+          "Shared Read Blocks": 0,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Dirtied Blocks": 0,
+          "Local Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0
+        },
+        "Planning Time": 0.848,
+        "Triggers": [],
+        "Execution Time": 0.155
+      }
+    ],
+    "dueWork": [
+      {
+        "Plan": {
+          "Node Type": "Limit",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Startup Cost": 16.17,
+          "Total Cost": 16.18,
+          "Plan Rows": 1,
+          "Plan Width": 24,
+          "Actual Startup Time": 0.087,
+          "Actual Total Time": 0.088,
+          "Actual Rows": 0.0,
+          "Actual Loops": 1,
+          "Disabled": false,
+          "Shared Hit Blocks": 9,
+          "Shared Read Blocks": 0,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Dirtied Blocks": 0,
+          "Local Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0,
+          "Plans": [
+            {
+              "Node Type": "Sort",
+              "Parent Relationship": "Outer",
+              "Parallel Aware": false,
+              "Async Capable": false,
+              "Startup Cost": 16.17,
+              "Total Cost": 16.18,
+              "Plan Rows": 1,
+              "Plan Width": 24,
+              "Actual Startup Time": 0.086,
+              "Actual Total Time": 0.086,
+              "Actual Rows": 0.0,
+              "Actual Loops": 1,
+              "Disabled": false,
+              "Sort Key": [
+                "next_attempt_at",
+                "id"
+              ],
+              "Sort Method": "quicksort",
+              "Sort Space Used": 25,
+              "Sort Space Type": "Memory",
+              "Shared Hit Blocks": 9,
+              "Shared Read Blocks": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Dirtied Blocks": 0,
+              "Local Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0,
+              "Plans": [
+                {
+                  "Node Type": "Index Scan",
+                  "Parent Relationship": "Outer",
+                  "Parallel Aware": false,
+                  "Async Capable": false,
+                  "Scan Direction": "Forward",
+                  "Index Name": "delivery_status_search",
+                  "Relation Name": "deliveries",
+                  "Alias": "deliveries",
+                  "Startup Cost": 0.28,
+                  "Total Cost": 16.16,
+                  "Plan Rows": 1,
+                  "Plan Width": 24,
+                  "Actual Startup Time": 0.053,
+                  "Actual Total Time": 0.053,
+                  "Actual Rows": 0.0,
+                  "Actual Loops": 1,
+                  "Disabled": false,
+                  "Index Cond": "(status = ANY ('{PENDING,RETRY_WAIT}'::text[]))",
+                  "Rows Removed by Index Recheck": 0,
+                  "Filter": "((attempts_reserved < max_attempts) AND (destination_id = 'inventory'::text) AND (next_attempt_at <= clock_timestamp()) AND (cycle_deadline > clock_timestamp()))",
+                  "Rows Removed by Filter": 0,
+                  "Index Searches": 1,
+                  "Shared Hit Blocks": 3,
+                  "Shared Read Blocks": 0,
+                  "Shared Dirtied Blocks": 0,
+                  "Shared Written Blocks": 0,
+                  "Local Hit Blocks": 0,
+                  "Local Read Blocks": 0,
+                  "Local Dirtied Blocks": 0,
+                  "Local Written Blocks": 0,
+                  "Temp Read Blocks": 0,
+                  "Temp Written Blocks": 0
+                }
+              ]
+            }
+          ]
+        },
+        "Planning": {
+          "Shared Hit Blocks": 313,
+          "Shared Read Blocks": 0,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Dirtied Blocks": 0,
+          "Local Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0
+        },
+        "Planning Time": 1.848,
+        "Triggers": [],
+        "Execution Time": 0.119
+      }
+    ],
+    "attemptHistory": [
+      {
+        "Plan": {
+          "Node Type": "Limit",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Startup Cost": 0.28,
+          "Total Cost": 8.3,
+          "Plan Rows": 1,
+          "Plan Width": 122,
+          "Actual Startup Time": 0.063,
+          "Actual Total Time": 0.064,
+          "Actual Rows": 1.0,
+          "Actual Loops": 1,
+          "Disabled": false,
+          "Shared Hit Blocks": 3,
+          "Shared Read Blocks": 0,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Dirtied Blocks": 0,
+          "Local Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0,
+          "Plans": [
+            {
+              "Node Type": "Index Scan",
+              "Parent Relationship": "Outer",
+              "Parallel Aware": false,
+              "Async Capable": false,
+              "Scan Direction": "Forward",
+              "Index Name": "delivery_attempts_delivery_id_cycle_ordinal_key",
+              "Relation Name": "delivery_attempts",
+              "Alias": "delivery_attempts",
+              "Startup Cost": 0.28,
+              "Total Cost": 8.3,
+              "Plan Rows": 1,
+              "Plan Width": 122,
+              "Actual Startup Time": 0.062,
+              "Actual Total Time": 0.062,
+              "Actual Rows": 1.0,
+              "Actual Loops": 1,
+              "Disabled": false,
+              "Index Cond": "(delivery_id = '08e04f00-e481-40b5-8dad-e3798e2cd80d'::uuid)",
+              "Rows Removed by Index Recheck": 0,
+              "Index Searches": 1,
+              "Shared Hit Blocks": 3,
+              "Shared Read Blocks": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Dirtied Blocks": 0,
+              "Local Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0
+            }
+          ]
+        },
+        "Planning": {
+          "Shared Hit Blocks": 158,
+          "Shared Read Blocks": 0,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Dirtied Blocks": 0,
+          "Local Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0
+        },
+        "Planning Time": 0.697,
+        "Triggers": [],
+        "Execution Time": 0.093
+      }
+    ]
+  },
+  "runtimeJavaVersion": "openjdk 21.0.13.1 2026-11-17 LTS\nOpenJDK Runtime Environment Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS)\nOpenJDK 64-Bit Server VM Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS, mixed mode, sharing)",
+  "payloadBytes": {
+    "minimum": 402,
+    "maximum": 402
+  },
+  "completedAtUtc": "2026-11-29T03:08:18.046775+00:00",
+  "poolSampleMaxima": {
+    "active": 4.0,
+    "pending": 0.0,
+    "max": 8.0,
+    "timeout_total": 0.0
+  }
+}
